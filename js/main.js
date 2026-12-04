@@ -5,6 +5,8 @@ const $ = id => document.getElementById(id);
 const cv = $('c'), game = new SI.Game(), cam = new SI.Camera(), ren = new SI.Renderer(cv), hud = new SI.Hud(game);
 const input = new SI.Input(cv, game, cam), dbg = new SI.Debug(game, ren);
 SI.app = { game, cam, ren, hud, input, dbg }; // handy from the console / tests
+input.onSelect = k => hud.setSel(k);
+hud.onPick = k => input.select(input.sel === k ? null : k);
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -31,6 +33,14 @@ game.on(e => {
     }
     case 'catch': { const p = cl.p[e.limb.end]; ren.chalk(p.x, p.y, 9); cam.kick(0, 6); hud.buzz([15, 20, 25]); ren.addFx({ x: p.x, y: p.y - 16, txt: 'caught!', col: '#7dffb0' }); break; }
     case 'throw': cam.kick(0, -3 * e.power); break;
+    case 'reached': ren.addFx({ ring: true, x: e.h.x, y: e.h.y, r: e.h.r + 6, col: '#7dffb0', life: 0.5 }); break;
+    case 'unreachable': {
+      ren.addFx({ ring: true, cross: true, x: e.h.x, y: e.h.y, r: e.h.r + 6, col: '#ff6a55', life: 0.7 });
+      ren.addFx({ x: e.h.x, y: e.h.y - e.h.r - 8, txt: e.why, col: '#ff8a70', small: true });
+      ren.shake(e.limb.id); hud.buzz(25); break;
+    }
+    case 'miss': ren.addFx({ x: e.h.x, y: e.h.y - e.h.r - 8, txt: "can't reach", col: '#ffc46b', small: true }); break;
+    case 'hint': ren.addFx({ x: e.x, y: e.y - 10, txt: e.txt, col: '#ffffffcc', small: true, life: 1.1 }); break;
     case 'slip': ren.addFx({ x: e.x, y: e.y - 14, txt: e.txt, col: '#ffb4a0' }); cam.kick(0, e.limb.hand ? 5 : 3); hud.buzz(30); break;
     case 'fall': input.reset(); cam.kick(0, 10); hud.toast('Off!', 'Attempt ' + (game.attempts + 1) + ' coming up'); hud.buzz([40, 30, 40]); break;
     case 'sent': input.reset(); hud.sent(); break;

@@ -384,7 +384,16 @@ RP.drawOverlays = function (ui) {
         ctx.strokeStyle = '#ffffffb0'; ctx.lineWidth = 1.6 * c.z; ctx.beginPath(); ctx.arc(c.sx(h.x), c.sy(h.y), (h.r + 4) * c.z, 0, 7); ctx.stroke();
         if (l.hand) { const ax = Math.cos(h.a), ay = Math.sin(h.a); ctx.beginPath(); ctx.moveTo(c.sx(h.x - ax * (h.r + 4)), c.sy(h.y - ay * (h.r + 4))); ctx.lineTo(c.sx(h.x - ax * (h.r + 10)), c.sy(h.y - ay * (h.r + 10))); ctx.stroke(); }
       }
-      const cand = g.findContact(l, l.hand ? SI.CFG.grip.handRadius : SI.CFG.grip.footRadius);
+      const tgt = l.target || g.holdAt(l.drag.x, l.drag.y, l);
+      if (tgt) {
+        // where THIS limb is going: green if it can get there from here, red if not
+        const ok = g.canReach(l, tgt.x, tgt.y), col = l.returning ? '#ffffff90' : ok ? '#7dffb0' : '#ff6a55', X = c.sx(tgt.x), Y = c.sy(tgt.y), R = (tgt.r + 7) * c.z;
+        ctx.strokeStyle = col; ctx.lineWidth = 2.6 * c.z; ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.stroke();
+        for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + t / 600; ctx.beginPath(); ctx.moveTo(X + Math.cos(a) * R, Y + Math.sin(a) * R); ctx.lineTo(X + Math.cos(a) * (R + 6 * c.z), Y + Math.sin(a) * (R + 6 * c.z)); ctx.stroke(); }
+        if (l.target) { ctx.strokeStyle = col + ''; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.6 * c.z; ctx.setLineDash([4 * c.z, 4 * c.z]); ctx.beginPath(); ctx.moveTo(c.sx(e.x), c.sy(e.y)); ctx.lineTo(X, Y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+        if (!ok && !l.returning) { ctx.fillStyle = col; ctx.font = `800 ${Math.max(11, 9 * c.z)}px Rubik,sans-serif`; ctx.textAlign = 'center'; ctx.fillText('out of reach', X, Y - R - 8 * c.z); ctx.textAlign = 'left'; }
+      }
+      const cand = !tgt && g.findContact(l, l.hand ? SI.CFG.grip.handRadius : SI.CFG.grip.footRadius);
       if (cand) {
         ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 2.6 * c.z; ctx.beginPath();
         if (cand.h) ctx.arc(c.sx(cand.h.x), c.sy(cand.h.y), (cand.h.r + 6) * c.z, 0, 7); else ctx.arc(c.sx(cand.x), c.sy(cand.y), 9 * c.z, 0, 7);
@@ -393,11 +402,38 @@ RP.drawOverlays = function (ui) {
       }
       // out of reach: show the strain line from the hand to the finger
       const dd = Math.hypot(l.drag.x - e.x, l.drag.y - e.y);
-      if (dd > 8) { ctx.strokeStyle = `rgba(255,${g.ctx.overreach > 0 ? 120 : 255},${g.ctx.overreach > 0 ? 80 : 255},0.55)`; ctx.lineWidth = 1.5 * c.z; ctx.setLineDash([3 * c.z, 4 * c.z]); ctx.beginPath(); ctx.moveTo(c.sx(e.x), c.sy(e.y)); ctx.lineTo(c.sx(l.drag.x), c.sy(l.drag.y)); ctx.stroke(); ctx.setLineDash([]); }
+      if (dd > 8 && !l.target) { ctx.strokeStyle = `rgba(255,${g.ctx.overreach > 0 ? 120 : 255},${g.ctx.overreach > 0 ? 80 : 255},0.55)`; ctx.lineWidth = 1.5 * c.z; ctx.setLineDash([3 * c.z, 4 * c.z]); ctx.beginPath(); ctx.moveTo(c.sx(e.x), c.sy(e.y)); ctx.lineTo(c.sx(l.drag.x), c.sy(l.drag.y)); ctx.stroke(); ctx.setLineDash([]); }
     } else if (!l.hold && l.thrown <= 0) {
       ctx.strokeStyle = `rgba(255,255,255,${0.45 + 0.35 * Math.sin(t / 180)})`; ctx.lineWidth = 2.2 * c.z; ctx.beginPath(); ctx.arc(c.sx(e.x), c.sy(e.y), 13 * c.z, 0, 7); ctx.stroke();
     }
     if (l.thrown > 0 && !l.hold) { ctx.fillStyle = '#ffffff55'; ctx.beginPath(); ctx.arc(c.sx(e.x), c.sy(e.y), 7 * c.z, 0, 7); ctx.fill(); }
+  }
+  // the selected limb: highlighted along its length, a ring + tag at the hand/foot, its reachable holds dotted
+  const k = ui && ui.sel;
+  if (k != null && cl.L[k]) {
+    const l = cl.L[k], p = cl.p, e = p[l.end], Y = '#ffd84d';
+    let jx = 0; if (this.shakeT > 0 && this.shakeK === k) { this.shakeT -= 1 / 60; jx = Math.sin(this.shakeT * 70) * 4 * this.shakeT / 0.4; }
+    ctx.save(); ctx.translate(jx * c.z, 0);
+    ctx.strokeStyle = Y + '66'; ctx.lineWidth = 7 * c.z; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(c.sx(p[l.root].x), c.sy(p[l.root].y)); ctx.lineTo(c.sx(p[l.mid].x), c.sy(p[l.mid].y)); ctx.lineTo(c.sx(e.x), c.sy(e.y)); ctx.stroke();
+    const pulse = 1 + 0.08 * Math.sin(t / 160);
+    ctx.strokeStyle = Y; ctx.lineWidth = Math.max(2, 2.6 * c.z); ctx.beginPath(); ctx.arc(c.sx(e.x), c.sy(e.y), 15 * c.z * pulse, 0, 7); ctx.stroke();
+    const tag = (l.s < 0 ? 'L ' : 'R ') + (l.hand ? 'hand' : 'foot'), fs = Math.max(11, 9 * c.z);
+    ctx.font = `800 ${fs}px Rubik,sans-serif`; ctx.textAlign = 'center';
+    const ty = c.sy(e.y) + (l.hand ? -1 : 1) * (15 * c.z + fs * 0.9), tw = ctx.measureText(tag).width + 10;
+    ctx.fillStyle = '#000000a0'; ctx.fillRect(c.sx(e.x) - tw / 2, ty - fs * 0.85, tw, fs * 1.25);
+    ctx.fillStyle = Y; ctx.fillText(tag, c.sx(e.x), ty); ctx.textAlign = 'left';
+    ctx.restore();
+    if (!l.drag) {
+      const r = p[l.root];
+      for (const h of g.holds) {
+        if (l.hand && h.T.footOnly) continue;
+        if (l.hold && l.hold.h === h) continue;
+        const d = Math.hypot(h.x - r.x, h.y - r.y); if (d > l.hi + 6 || d < l.lo) continue;
+        ctx.strokeStyle = Y + '80'; ctx.lineWidth = 1.4 * c.z; ctx.setLineDash([2.5 * c.z, 3.5 * c.z]);
+        ctx.beginPath(); ctx.arc(c.sx(h.x), c.sy(h.y), (h.r + 4) * c.z, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
   }
   // body drag: where you're asking the hips to go vs where they can go
   if (g.body && g.goal) {
@@ -409,6 +445,7 @@ RP.drawOverlays = function (ui) {
 };
 
 RP.addFx = function (f) { this.fx.push(Object.assign({ t: 0 }, f)); };
+RP.shake = function (k) { this.shakeK = k; this.shakeT = 0.4; }; // "no" wobble on the selected limb
 RP.drawFx = function () {
   const ctx = this.ctx, c = this.cam;
   ctx.textAlign = 'center';
@@ -416,7 +453,12 @@ RP.drawFx = function () {
     const f = this.fx[i]; f.t += 1 / 60; const life = f.life || 0.9;
     if (f.t > life) { this.fx.splice(i, 1); continue; }
     const k = f.t / life;
-    if (f.txt) { ctx.globalAlpha = 1 - k; ctx.fillStyle = f.col || '#fff'; ctx.font = `900 ${13 * c.z}px Rubik,sans-serif`; ctx.fillText(f.txt, c.sx(f.x), c.sy(f.y - k * 26)); }
+    if (f.ring) {
+      const R = (f.r + k * 8) * c.z, X = c.sx(f.x), Y = c.sy(f.y);
+      ctx.globalAlpha = 1 - k; ctx.strokeStyle = f.col; ctx.lineWidth = Math.max(2, 3 * c.z);
+      ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.stroke();
+      if (f.cross) { const q = R * 0.55; ctx.beginPath(); ctx.moveTo(X - q, Y - q); ctx.lineTo(X + q, Y + q); ctx.moveTo(X + q, Y - q); ctx.lineTo(X - q, Y + q); ctx.stroke(); }
+    } else if (f.txt) { ctx.globalAlpha = 1 - k; ctx.fillStyle = f.col || '#fff'; ctx.font = `900 ${Math.max(f.small ? 12 : 14, (f.small ? 10 : 13) * c.z)}px Rubik,sans-serif`; ctx.fillText(f.txt, c.sx(f.x), c.sy(f.y - k * (f.small ? 12 : 26))); }
     else { ctx.globalAlpha = (1 - k) * 0.7; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.sx(f.x + f.dx * k), c.sy(f.y + f.dy * k), (2 + k * 6) * c.z, 0, 7); ctx.fill(); }
   }
   ctx.globalAlpha = 1; ctx.textAlign = 'left';

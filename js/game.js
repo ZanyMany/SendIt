@@ -50,6 +50,7 @@ GP.place = function () {
   if (H[0] === H[1]) { cl.L[1].hold.x += 7; }
   this.state = 'climb'; this.offT = 0; this.airT = 0; this.sendT = 0; this.fallT = 0; this.throwT = 0; this.body = null;
   this.time = 0; this.moves = 0; this.attempts++; this.ctx = {}; this.goal = null;
+  for (const l of cl.L) { l.drag = null; l.target = null; l.returning = false; l.thrown = 0; }
   this.emit('place');
 };
 
@@ -60,16 +61,22 @@ GP.grabLimb = function (k) {
   const l = this.cl.L[k], e = this.cl.p[l.end];
   l.from = l.hold && l.hold.h;
   if (l.hold) { this.cl.detach(l); this.st.spend(C().stamina.moveCost); this.moves++; }
-  l.thrown = 0; l.drag = { x: e.x, y: e.y };
+  l.thrown = 0; l.drag = { x: e.x, y: e.y }; l.target = null; l.returning = false;
   return true;
 };
 GP.moveLimb = function (k, x, y) { const l = this.cl.L[k]; if (l.drag) { l.drag.x = x; l.drag.y = y; } };
-GP.dropLimb = function (k, vx = 0, vy = 0) {
+// aim (optional): the world point the player released on. The hold under it becomes this limb's target and the limb
+// keeps reaching for it (physically, through its muscle) until it grabs or gives up. No other hold, no other limb.
+GP.dropLimb = function (k, vx = 0, vy = 0, aim) {
   const l = this.cl.L[k]; if (!l.drag) return;
   l.drag = null;
   if (this.state !== 'climb') return;
   const sp = Math.hypot(vx, vy), T = C().throw;
   const flick = l.hand && sp > T.minFlick && this.cl.attached().length > 0;
+  if (aim && !flick) {
+    const h = this.holdAt(aim.x, aim.y, l);
+    if (h) { this.setTarget(l, h); return; }
+  }
   let c = this.findContact(l, l.hand ? C().grip.handRadius : C().grip.footRadius);
   // a fast flick only grabs straight away if the hold is ahead of the hand: flicking off a hold is a throw
   if (c && flick) { const e = this.cl.p[l.end]; if (!c.h || c.h === l.from || ((c.x - e.x) * vx + (c.y - e.y) * vy) / sp < 0) c = null; }
@@ -89,6 +96,67 @@ GP.dropLimb = function (k, vx = 0, vy = 0) {
     this.emit('throw', { limb: l, power: dist / T.maxDist });
   }
 };
+// ---------------- targeted limb moves ----------------
+// the hold a player means at a screen point: the nearest one under it (within its size plus a finger's slack)
+GP.holdAt = function (x, y, l, slack = C().input.snap) {
+  let best = null, bd = 1e9;
+  for (const h of this.holds) {
+    if (l && l.hand && h.T.footOnly) continue;
+    const d = Math.hypot(h.x - x, h.y - y);
+    if (d < h.r + slack && d < bd) { bd = d; best = h; }
+  }
+  return best;
+};
+// can limb l get to a point at all from where the body is now (its length plus how far the body can lean after it)?
+GP.canReach = function (l, x, y) {
+  const r = this.cl.p[l.root], d = Math.hypot(x - r.x, y - r.y);
+  if (!l.hand && (y < r.y + 4 || d < l.lo + 6)) return false; // feet need the hips above them: stand up first
+  return d <= l.hi + C().muscle.leanMax * (l.hand ? 1 : 0.6) && d >= l.lo - (l.hand ? 0 : 8);
+};
+// tap-to-target: move limb k to hold h. Refuses (and says why) instead of letting go when it can't work.
+GP.reachFor = function (k, h) {
+  const l = this.cl.L[k];
+  if (this.state !== 'climb' || !h) return { ok: false };
+  if (l.hold && l.hold.h === h) return { ok: false, why: 'already there' };
+  if (l.hand && h.T.footOnly) { this.emit('unreachable', { limb: l, h, why: 'feet only' }); return { ok: false, why: 'feet only' }; }
+  if (!this.canReach(l, h.x, h.y)) {
+    const r = this.cl.p[l.root], why = !l.hand && h.y < r.y + 30 && Math.hypot(h.x - r.x, h.y - r.y) < l.hi ? 'stand up first' : 'out of reach';
+    this.emit('unreachable', { limb: l, h, why }); return { ok: false, why };
+  }
+  if (!this.grabLimb(k)) return { ok: false };
+  this.setTarget(l, h);
+  return { ok: true };
+};
+GP.setTarget = function (l, h) {
+  const c = this.contactWith(l, h);
+  if (c) { this.grab(l, c); return; }
+  l.target = h; l.tgtT = C().input.targetTime; l.drag = { x: h.x, y: h.y };
+  if (!l.returning) this.emit('aim', { limb: l, h });
+};
+// contact between limb l and one specific hold, if its end is on it and the limb isn't folded/stretched past its range
+// (a targeted limb keeps reaching until it is properly on the hold, so its grab slack is half the usual)
+GP.contactWith = function (l, h, rad = (l.hand ? C().grip.handRadius : C().grip.footRadius) * 0.5) {
+  const e = this.cl.p[l.end], r = this.cl.p[l.root];
+  if (l.hand && h.T.footOnly) return null;
+  const dr = Math.hypot(h.x - r.x, h.y - r.y);
+  if (dr <= l.lo + (l.hand ? 2 : -7) || dr >= l.hi + 1) return null;
+  return Math.hypot(h.x - e.x, h.y - e.y) < h.r + rad ? this.contactFor(h, l) : null;
+};
+GP.updTargets = function (dt) {
+  for (const l of this.cl.L) {
+    if (!l.target || l.hold) { l.target = null; continue; }
+    const c = this.contactWith(l, l.target);
+    if (c) { const h = l.target; l.target = null; l.drag = null; this.grab(l, c); if (!l.returning) this.emit('reached', { limb: l, h }); l.returning = false; continue; }
+    l.tgtT -= dt;
+    if (l.tgtT > 0) continue;
+    const h = l.target; l.target = null; l.drag = null;
+    if (l.returning) { l.returning = false; continue; }
+    this.emit('miss', { limb: l, h });
+    // couldn't get there: go back to the hold it came from (if that still works), rather than hang in the air
+    if (l.from && l.from !== h && this.canReach(l, l.from.x, l.from.y)) { l.returning = true; this.setTarget(l, l.from); }
+  }
+};
+
 GP.grabBody = function (x, y) {
   if (this.state !== 'climb' || !this.cl.attached().length) return false;
   const hp = this.cl.hips(); this.body = { x, y, ox: hp.x - x, oy: hp.y - y, vx: 0, vy: 0 }; return true;
@@ -177,6 +245,7 @@ GP.tick = function () {
     }
   }
   if (this.state === 'fall') { this.fallT += dt; if (this.fallT > 1.3) this.place(); return; }
+  this.updTargets(dt);
 
   // contacts → slips
   const ev = SI.Contact.evaluate(cl, this.wall, this.st, dt, this.ctx);
@@ -208,10 +277,10 @@ GP.slip = function (l) {
 };
 GP.fall = function () {
   this.state = 'fall'; this.fallT = 0; this.body = null; this.throwT = 0;
-  for (const l of this.cl.L) { if (l.hold) this.cl.detach(l); l.drag = null; l.thrown = 0; }
+  for (const l of this.cl.L) { if (l.hold) this.cl.detach(l); l.drag = null; l.thrown = 0; l.target = null; }
   this.emit('fall');
 };
-GP.sent = function () { this.state = 'sent'; this.body = null; for (const l of this.cl.L) l.drag = null; this.emit('sent', { attempts: this.attempts }); };
+GP.sent = function () { this.state = 'sent'; this.body = null; for (const l of this.cl.L) { l.drag = null; l.target = null; } this.emit('sent', { attempts: this.attempts }); };
 
 SI.Game = Game;
 })(globalThis.SI = globalThis.SI || {});

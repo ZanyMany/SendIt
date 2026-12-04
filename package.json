@@ -7,6 +7,7 @@
     "scenarios": "BRIEF=1 node tests/scenarios.js",
     "betas": "node tests/betas.js",
     "solve": "node tests/solve.js all 10",
-    "playtest": "node tests/playtest.js shots"
+    "playtest": "node tests/playtest.js shots",
+    "controls": "node tests/controls.js"
   }
 }

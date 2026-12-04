@@ -118,6 +118,11 @@ SI.CFG = {
     catchStretch: 6,     // a catch can land this far past full reach (shoulder girdle stretches, the arm takes the shock)
   },
 
+  input: {
+    snap: 10,            // a release/tap counts as "on" a hold within its size + this (cm)
+    targetTime: 1.1,     // how long a limb keeps reaching for its target hold before giving up (s)
+    dragStart: 8,        // px of movement before a press on a limb lets go of its hold and starts dragging
+  },
   camera: {
     viewH: 430,          // vertical cm visible on a tall screen
     minViewW: 300,       // never show less wall width than this

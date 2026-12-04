@@ -6,7 +6,8 @@ A physics bouldering game for phone and desktop browsers. Puppet a ragdoll climb
 
 Open `index.html` in any browser. There's no build step and no dependencies, and it works from `file://` and on GitHub Pages. It's made for touch, multi-touch included, and a mouse works too.
 
-- **Move a limb:** drag a hand or foot. White circles show the holds it can reach. Release on a hold to grab it.
+- **Pick a limb:** tap a hand or foot (it keeps holding), tap the limb pad in the corner, or press Q / W for the left / right hand and A / S for the left / right foot (Esc clears). The selected limb glows yellow. Where limbs overlap, such as matched hands, tap again to cycle between them.
+- **Move it:** tap a hold and the selected limb reaches for it, or drag the limb and release on a hold. Only the limb you picked moves, toward the hold you aimed at. If it can't get there you see "out of reach" and nothing lets go. Reach, balance, grip and stamina still decide whether the move works.
 - **Move your body:** drag the torso. Standing up on your feet is how you gain height, because legs are far stronger than arms.
 - **Throw:** flick a hand and let go to throw it. Push with the body as you flick to dyno. Nothing homes in, so aim.
 - **Send:** match both hands on the TOP hold.

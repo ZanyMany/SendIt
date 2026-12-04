@@ -7,7 +7,12 @@ const KEY = 'sendit-v2';
 function Hud(game) {
   this.g = game; this.save = {};
   try { this.save = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
-  this.onStart = null; this.onRetry = null;
+  this.onStart = null; this.onRetry = null; this.onPick = null;
+  this.pad = [...document.querySelectorAll('#pad button')];
+  for (const b of this.pad) {
+    b.addEventListener('pointerdown', e => e.stopPropagation());
+    b.onclick = () => this.onPick && this.onPick(+b.dataset.k);
+  }
   $('menuB').onclick = () => this.menu();
   $('retry').onclick = () => this.onRetry && this.onRetry();
   $('next').onclick = () => this.start(Math.min(this.g.cur + 1, SI.ROUTES.length - 1));
@@ -58,7 +63,11 @@ HP.sent = function () {
   this.buzz([20, 40, 20, 40, 60]);
 };
 // per-frame meters; only touch the DOM when something visibly changed
+// limb pad: which limb is selected, which ones are hanging free
+HP.setSel = function (k) { for (const b of this.pad) b.setAttribute('aria-pressed', String(+b.dataset.k === k)); };
 HP.update = function () {
+  const cl = this.g.cl, free = cl.L.map(l => !l.hold).join();
+  if (free !== this.last.free) { this.pad.forEach((b, i) => b.classList.toggle('free', !cl.L[i].hold)); this.last.free = free; }
   const st = this.g.st, L = this.last;
   const e = Math.round(st.energy);
   if (e !== L.e) { const b = $('st'); b.style.width = e + '%'; b.style.background = e > 60 ? '#41d17f' : e > 30 ? '#f2c230' : '#ff4d4d'; L.e = e; }

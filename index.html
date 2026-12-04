@@ -28,6 +28,14 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 .prob .n small{display:block;font-weight:500;font-size:12px;opacity:.7}
 .bar i{display:block;height:100%;width:100%;background:#41d17f;border-radius:5px}
 .btn{pointer-events:auto;width:44px;height:44px;flex:none;border-radius:12px;border:0;background:#0008;color:var(--ink);font:900 19px Rubik,sans-serif}
+.pad{position:fixed;right:calc(env(safe-area-inset-right) + 10px);bottom:calc(env(safe-area-inset-bottom) + 12px);display:grid;grid-template-columns:repeat(2,46px);gap:8px 16px;padding:8px 10px;border-radius:20px;background:#0000004d;pointer-events:auto}
+.pad button{width:46px;height:46px;border-radius:50%;border:2px solid #ffffff59;background:#00000073;color:var(--ink);font:800 15px/1 Rubik,sans-serif;display:grid;place-content:center;gap:1px;padding:0}
+.pad button small{font:600 9px/1 Rubik,sans-serif;opacity:.75}
+.pad button.free{border-style:dashed;opacity:.8}
+.pad button[aria-pressed=true]{background:#ffd84d;color:#2a1d00;border-color:#ffd84d;box-shadow:0 0 0 3px #ffd84d55;opacity:1}
+.pad kbd{display:none;font:700 9px/1 Rubik,sans-serif;opacity:.6}
+@media (hover:hover) and (pointer:fine){.pad kbd{display:block}}
+.pad button:focus-visible{outline:3px solid #fff}
 .toast{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);font-weight:900;font-size:30px;text-shadow:0 3px 0 #0008;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
 .toast.on{opacity:1}
 .ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 18px 20px;background:#1d1712ee;backdrop-filter:blur(4px);overflow:auto}
@@ -56,6 +64,12 @@ details ul{margin:8px 0 0;padding-left:18px}details li{margin:4px 0}
   <div class="mid"><div class="pn" id="pn"></div><div class="sub" id="att"></div>
     <div class="meters"><div class="bar" aria-label="Energy"><i id="st"></i></div><div class="pump" aria-label="Left forearm pump"><i id="pumpL"></i></div><div class="pump" aria-label="Right forearm pump"><i id="pumpR"></i></div><span class="rest" id="rest">resting</span></div></div>
   <button class="btn" id="retry" aria-label="Restart attempt">↺</button>
+  <div class="pad" id="pad" role="group" aria-label="Choose a limb">
+    <button data-k="0" aria-pressed="false" aria-label="Left hand (Q)">L<small>hand</small><kbd>Q</kbd></button>
+    <button data-k="1" aria-pressed="false" aria-label="Right hand (W)">R<small>hand</small><kbd>W</kbd></button>
+    <button data-k="2" aria-pressed="false" aria-label="Left foot (A)">L<small>foot</small><kbd>A</kbd></button>
+    <button data-k="3" aria-pressed="false" aria-label="Right foot (S)">R<small>foot</small><kbd>S</kbd></button>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -67,7 +81,8 @@ details ul{margin:8px 0 0;padding-left:18px}details li{margin:4px 0}
     <details>
       <summary>How to climb</summary>
       <ul>
-        <li><b>Drag a hand or foot</b> to move it. White circles show the holds it can reach; release on one to grab it.</li>
+        <li><b>Pick a limb</b>: tap a hand or foot (it keeps holding), use the limb pad, or press <b>Q W</b> (hands) / <b>A S</b> (feet). The selected limb glows yellow and its reachable holds are dotted. Tap stacked hands again to switch between them.</li>
+        <li><b>Move it</b>: tap a hold and that limb reaches for it, or drag the limb and release on a hold. Only the limb you picked ever moves. If it can't get there you'll see <i>out of reach</i>.</li>
         <li><b>Drag your body</b> (torso) to shift your hips. Standing up on your feet is how you gain height — legs are far stronger than arms.</li>
         <li><b>Rings show load.</b> Green is easy, red is about to go. Slipping isn't instant: a red ring starts to shake first, so you have a moment to fix your position.</li>
         <li><b>Every hold has a direction.</b> Jugs hold almost any way. Crimps and slopers want you to pull down and keep your hips under them. Underclings want your body above. Sidepulls want you to lean away.</li>

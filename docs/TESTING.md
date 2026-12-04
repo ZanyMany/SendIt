@@ -10,6 +10,7 @@ npm run scenarios      # one line per scenario
 npm run betas          # replay the stored beta of every route
 npm run solve          # search for betas from scratch (slow-ish, ~1 min)
 npm run playtest       # optional: real browser playtest (needs Playwright + Chromium)
+npm run controls       # optional: limb-control checks in a real browser (desktop + phone)
 ```
 
 ## 1. Physics scenarios: `tests/scenarios.js`
@@ -103,3 +104,26 @@ Two input bugs were found this way that the headless tests couldn't see:
 
 - The follow camera slid the wall under the pointer mid-drag. The frame now holds still while you drag.
 - Hands matched above the head couldn't be picked, because the torso won the pick.
+
+## 5. Limb control: `tests/controls.js`
+
+This runs in a real browser, with real mouse, keyboard and touch events on a desktop and a phone viewport, against a
+lab wall where the left hand starts on a jug and the right hand on a crimp. Every check confirms that the limb the
+player picked is the one that moved, to the hold the player aimed at, and that no other limb was substituted.
+
+| # | Situation | Checked |
+|---|---|---|
+| 1 | Both hands on; pick the right hand, aim up-right | The right hand moves; the left hand and both feet stay. Tapping a hand selects it without letting go. |
+| 2 | Both hands on the same hold | Tapping the other hand only selects it (with a "drag to match" hint). Dragging the selected hand onto the occupied hold matches. Tapping the stack cycles left ↔ right. The right hand leaves for its target while the left stays. |
+| 3 | Both feet on; move the left foot, then the right | A step above the hips is refused ("stand up first"). After a body drag, the left foot steps and then the right, each without disturbing the others. |
+| 4 | One hand on a crimp, the other on a jug | Each hand moves on purpose while the other keeps holding. |
+| 5 | A hold only the right hand can reach | The left hand refuses with "out of reach" and nothing lets go. The right hand takes it. |
+| 6 | A hold nobody can reach | Four refusals, no move started, every limb where it was. |
+| 7 | Rapid switching | The last key or pad tap wins. A key pressed during a left-hand drag doesn't hand the move to another limb. |
+
+How the controls resolve intent (`js/input.js`, `GP.reachFor` / `GP.dropLimb` in `js/game.js`):
+
+- **The selection is explicit and sticky.** Tapping a limb selects it. So do Q, W, A and S (or 1–4) and the limb pad. Esc clears the selection. A tap on a limb never moves another limb.
+- **The release point decides the hold.** It's the hold under your finger, not one the hand happens to pass.
+- **The target is held.** The limb keeps reaching for it through its muscle for up to 1.1 s. If it can't get there, it reports "can't reach" and returns to the hold it came from.
+- **Clearly unreachable targets are refused up front** (with "out of reach", "stand up first" or "feet only"), so nothing lets go.
