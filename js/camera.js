@@ -1,6 +1,6 @@
 // Camera: frames the wall around the climber. Starts on an overview of the whole problem, then follows the
-// climber's centre of mass with a little look-ahead toward whatever limb is being moved, and eases out a touch while
-// reaching so you can see the holds in range. Small impulses on catches and slips. Never violent.
+// climber's centre of mass. While you drag a limb it holds still (edge-panning only), so holds stay where you aim.
+// Small impulses on catches and slips. Never violent.
 (function (SI) {
 'use strict';
 const C = () => SI.CFG.camera;
@@ -32,6 +32,18 @@ CP.update = function (dt, game, focus) {
   const c = C(); this.t += dt;
   const cl = game.cl, com = cl.com();
   let tz = this.baseZoom(), tx = com.x, ty = com.y - 25;
+  // while a limb or the body is being dragged the frame holds still, so the hold you are aiming at doesn't slide
+  // away under your finger; it only pans if the drag runs toward the edge of the screen
+  const ov0 = this.overview && this.t < c.overview + 1.2;
+  if (focus && !ov0) {
+    const ex = this.sx(focus.x) / this.w, ey = (this.sy(focus.y) - this.top) / Math.max(1, this.h - this.top - this.bottom);
+    const m = c.dragEdge, px = ex < m ? ex - m : ex > 1 - m ? ex - 1 + m : 0, py = ey < m ? ey - m : ey > 1 - m ? ey - 1 + m : 0;
+    const sp = c.dragPan * dt / this.z;
+    this.x += px * sp * this.w; this.y += py * sp * this.h;
+    this.vx += -this.kx * 120 * dt - this.vx * 14 * dt; this.vy += -this.ky * 120 * dt - this.vy * 14 * dt;
+    this.kx += this.vx * dt; this.ky += this.vy * dt;
+    return;
+  }
   if (focus) { tx += (focus.x - com.x) * c.lookAhead; ty += (focus.y - com.y) * c.lookAhead; tz *= 1 - c.reachZoomOut; }
   // keep the wall horizontally centred unless the screen is narrow
   const viewW = this.w / tz;

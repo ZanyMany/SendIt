@@ -122,8 +122,10 @@ SI.CFG = {
     viewH: 430,          // vertical cm visible on a tall screen
     minViewW: 300,       // never show less wall width than this
     follow: 3.2,         // follow responsiveness (1/s)
-    lookAhead: 0.3,      // fraction of drag offset to look toward
+    lookAhead: 0.3,      // fraction of drag offset to look toward (unused while dragging: the frame holds)
     reachZoomOut: 0.08,
+    dragEdge: 0.12,      // while dragging, pan only when the finger is this close (fraction of screen) to an edge
+    dragPan: 2.2,        // edge-pan speed
     overview: 1.6,       // seconds showing the whole problem before following
     kick: 0.6,           // camera impulse scale on catches/slips
   },

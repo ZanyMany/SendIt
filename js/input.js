@@ -30,10 +30,11 @@ IP.down = function (e) {
   const td = Math.min(segDist(w.x, w.y, sm, hp) - 10, Math.hypot(cl.p[0].x - w.x, cl.p[0].y - w.y) - 6);
   const bodyFree = ![...this.ptr.values()].some(p => p.kind === 'body') && cl.attached().length;
   let rec = null;
-  if (best >= 0 && !(bodyFree && td < bd * 0.6)) { if (g.grabLimb(best)) { rec = { kind: 'limb', k: best }; g.moveLimb(best, w.x, w.y); } }
+  // a touch right on a hand/foot always takes the limb (hands matched above the head sit inside the torso zone)
+  if (best >= 0 && (bd < 9 || !(bodyFree && td < bd * 0.6))) { if (g.grabLimb(best)) { rec = { kind: 'limb', k: best }; g.moveLimb(best, w.x, w.y); } }
   else if (bodyFree && td < pickR) { if (g.grabBody(w.x, w.y)) rec = { kind: 'body' }; }
   if (!rec) return;
-  rec.s = [{ t: e.timeStamp, x: w.x, y: w.y }];
+  rec.s = [{ t: e.timeStamp, x: w.x, y: w.y }]; rec.cx = e.clientX; rec.cy = e.clientY;
   this.ptr.set(e.pointerId, rec);
   try { this.cv.setPointerCapture(e.pointerId); } catch (_) {}
   this.updFocus();
@@ -41,7 +42,7 @@ IP.down = function (e) {
 IP.move = function (e) {
   const p = this.ptr.get(e.pointerId); if (!p) return;
   e.preventDefault();
-  const w = this.world(e);
+  const w = this.world(e); p.cx = e.clientX; p.cy = e.clientY;
   p.s.push({ t: e.timeStamp, x: w.x, y: w.y }); while (p.s.length > 2 && e.timeStamp - p.s[0].t > 90) p.s.shift();
   const v = this.vel(p);
   if (p.kind === 'limb') this.g.moveLimb(p.k, w.x, w.y); else this.g.moveBody(w.x, w.y, v.x, v.y);
@@ -61,6 +62,13 @@ IP.up = function (e, cancel) {
   this.updFocus();
 };
 IP.reset = function () { this.ptr.clear(); this.focus = null; };
+// every frame: a finger held still keeps pointing at what is under it, even if the camera moved
+IP.track = function () {
+  for (const p of this.ptr.values()) {
+    const w = this.world({ clientX: p.cx, clientY: p.cy });
+    if (p.kind === 'limb') this.g.moveLimb(p.k, w.x, w.y); else { const b = this.g.body; if (b) this.g.moveBody(w.x, w.y, b.vx, b.vy); }
+  }
+};
 IP.updFocus = function () {
   const g = this.g, l = g.cl.L.find(l => l.drag);
   this.focus = l ? { x: l.drag.x, y: l.drag.y } : g.body ? { x: g.body.x + g.body.ox, y: g.body.y + g.body.oy } : null;

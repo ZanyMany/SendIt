@@ -47,7 +47,7 @@ function frame(t) {
     if (n === 4) acc = 0; // slow device: drop time rather than spiral
   }
   if (game.wall) {
-    input.updFocus();
+    input.track(); input.updFocus();
     cam.update(dt, game, input.focus);
     ren.frame(game, cam, input, t);
     dbg.draw();
