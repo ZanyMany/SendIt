@@ -1,22 +1,46 @@
 # Send It
 
-A physics bouldering game for phone browsers. Puppet a ragdoll climber up graded boulder problems (V0–V7) on a gym wall.
+A physics bouldering game for phone and desktop browsers. Puppet a ragdoll climber up twelve graded problems (V0–V7) on a gym wall with slabs, overhangs, a roof and bolt-on volumes.
 
 ## Play
 
-Open `index.html` in any browser. It's a single file with no build step. It's made for touch, but a mouse works too.
+Open `index.html` in any browser. There's no build step and no dependencies, and it works from `file://` and on GitHub Pages. It's made for touch, multi-touch included, and a mouse works too.
 
-- **Climb with your feet.** Drag a foot onto a higher hold and the climber stands up onto it.
-- **Reach.** Drag a hand toward a hold. White circles show which holds are in reach. Drag past them and the body leans after the hand.
-- **Drag the body** for big pushes. Flick it and let go to dyno.
-- **Send** by matching both hands on the TOP hold.
+- **Move a limb:** drag a hand or foot. White circles show the holds it can reach. Release on a hold to grab it.
+- **Move your body:** drag the torso. Standing up on your feet is how you gain height, because legs are far stronger than arms.
+- **Throw:** flick a hand and let go to throw it. Push with the body as you flick to dyno. Nothing homes in, so aim.
+- **Send:** match both hands on the TOP hold.
+- **Keys:** R restarts, D toggles the physics debug overlay. `?p=N` opens problem N.
 
-## Physics
+## What the physics models
 
-- Each hand and foot measures the real force going through it. The ring around it shows how close it is to slipping.
-- Holds have a pull direction. Jugs work from almost any angle. Crimps and slopers only hold when you pull down, underclings when you pull up, and sidepulls when you lean away.
-- Feet hold when you push down on them and pop off when your leg pulls them up.
-- Your legs carry your weight. Your arms keep your balance and pull only when your feet can't hold you.
-- Hanging on your arms pumps your forearms. Crimps pump you fastest.
+- **Load rings.** Every hand and foot measures the force going through it, and the ring shows how close it is to slipping. Slipping is progressive: the ring shakes before the hand goes.
+- **Hold direction.** Every hold has a pull direction:
+  - Jugs hold almost any way.
+  - Crimps and slopers want you to pull down, with your hips under them.
+  - Underclings want your body above them.
+  - Sidepulls want you to lean away.
+- **Wall angle.** It changes everything. On overhangs part of your weight pulls you off the wall, so you need incut holds and core tension to keep your feet on. On slabs the wall carries you: smear, stand tall, and you can let go with your hands.
+- **Stamina.** Energy drains with hard work and comes back on good rests. Pump builds in each forearm on small holds, and you clear it by shaking out a free arm or hanging on straight arms on a jug. When you're tired your limbs tremble and get weaker.
 
-Best attempts are saved in the browser's localStorage.
+## Code
+
+| Path | What it is |
+|---|---|
+| `js/config.js` | Every tunable number |
+| `js/holds.js` | Hold types |
+| `js/wall.js` | Wall profile and volumes |
+| `js/routes.js` | Problems |
+| `js/climber.js` | XPBD ragdoll with force-budgeted muscles |
+| `js/contact.js` | Grip, slipping and the hidden wall-normal statics |
+| `js/stamina.js` | Energy and pump |
+| `js/game.js` | State machine and the player-intent API |
+| `js/camera.js`, `js/render.js`, `js/input.js`, `js/hud.js`, `js/debug.js`, `js/main.js` | Camera, rendering, input, HUD, debug overlay and main loop |
+| `docs/AUDIT.md` | Audit of the original build and the design |
+| `docs/TESTING.md` | How the physics and routes are tested |
+
+## Tests
+
+`npm test` runs the physics scenario suite and replays a sending beta for every route, headless in Node with no dependencies. See `docs/TESTING.md`.
+
+Best attempts and flashes are saved in the browser's localStorage.

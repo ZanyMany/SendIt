@@ -77,3 +77,23 @@ Key physics changes:
 * **Progressive slip.** Overload builds a slip meter that drains when the load drops. The hand creeps and shakes before it lets go.
 * **Stamina** = global energy (muscle work, overreach, fiddling, dynos, core tension) plus per-arm forearm pump (grip ratio relative to the hold). Recovery depends on the hold and the posture, and is fastest when shaking out a free arm.
 * **Throw** = flicking a hand: the legs fire explosively in the flick direction and the hand flies ballistically. The catch is physical, with no homing.
+
+## 7. Where it ended up
+
+* **Wall.** The wall is built from a per-route profile of slab, vertical, overhang and roof segments. It's drawn in 2.5D: lit panels per angle, fold shadows and lip highlights, perspective side cheeks, and a kicker. Bolt-on volumes (triangle, pyramid, prism, box, wedge) have lit faces and cast shadows, and they are real contacts: feet edge on up-facing faces and smear on the others, and hands can palm them. A side-view gauge shows the angle under the climber.
+* **Holds.** Each type has a recognisable shape: jug, edge, crimp, sloper, pinch, pocket, undercling and foot chip. A bolt and a chalk mark show the pull direction. Sidepulls and gastons are holds with a rotated pull angle.
+* **Physics balance.** Grip is directional with a progressive slip meter. Arm pull **and push** budgets are direction-aware: you don't actively pull or shove a hold in the direction that rips it off. Legs carry the weight. Overhangs add a hidden out-of-plane load that incut holds and core tension must take. Slabs let you balance hands-free when you stand tall.
+* **Stamina.** Energy covers work, core tension and fiddling. Pump is per arm and driven by grip ratio and hold type. Recovery depends on the hold and posture, and shaking out a free arm clears pump fastest.
+* **Dynos.** A flick throws the hand along the flick direction, and the legs fire explosively behind it. The catch is a physical contact test with a slightly larger grab radius. There is no homing toward the hold.
+* **Routes.** There are 12 problems, V0–V7, each with a style. Every one has a stored beta that sends in the simulator. Grades come from the measured strain, pump and energy on that beta (see `docs/TESTING.md`).
+* **Fixes found by testing.**
+  * Placing a limb teleported it onto the hold centre, which kicked the body. The limb now grabs where it lands on the hold.
+  * Standing up past a jug shoved the hand off it, because the lats pushed the hand upward.
+  * Feet couldn't take a normal high step.
+  * The camera slid the wall under the finger during a drag.
+  * Matched hands above the head couldn't be picked.
+* **Testing.**
+  * `npm test` runs 20 physics scenarios with expectations, plus 12 route betas.
+  * `tests/solve.js` is a beta finder.
+  * `tests/playtest.js` plays the game in a browser on desktop and phone.
+  * Debug mode is on **D** or `?debug`, with a live tuning panel. Every number lives in `js/config.js`.

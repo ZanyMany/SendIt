@@ -1,0 +1,12 @@
+{
+  "name": "send-it",
+  "private": true,
+  "description": "Physics bouldering game. No build step and no dependencies: open index.html.",
+  "scripts": {
+    "test": "node tests/scenarios.js && node tests/betas.js",
+    "scenarios": "BRIEF=1 node tests/scenarios.js",
+    "betas": "node tests/betas.js",
+    "solve": "node tests/solve.js all 10",
+    "playtest": "node tests/playtest.js shots"
+  }
+}

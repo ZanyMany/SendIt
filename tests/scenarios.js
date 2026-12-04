@@ -5,11 +5,38 @@ const SI = boot();
 const only = process.argv[2];
 
 const lab = (profile, holds, volumes) => ({ n: 'lab', g: 'V?', c: '#fff', wall: { profile, volumes: volumes || [] }, holds });
+// what each scenario must show (the calibration targets from the design: a middle ground, not easy, not brutal)
+const EXPECT = {
+  '01': (s) => s.state === 'sent',                          // good technique on jugs sends
+  '02a': (s) => s.state === 'climb',                        // standing tall on a slab you can let go with both hands
+  '02b': (s) => s.state === 'fall',                         // ... but not crouched with your hips out
+  '03a': (s) => s.state === 'climb' && s.E > 85,            // 30° overhang with feet on is fine for a while
+  '03b': (s) => s.state === 'climb' && s.E < 92,            // feet cut costs noticeably more
+  '03c': (s, o) => o.feetHeldFor >= 5,                      // roof: feet stay on with tension
+  '04': (s, o) => o.reached === true,                       // a long static reach is possible
+  '05a': (s, o) => o.heldFor > 6,                           // one-arm hang on a jug: several seconds
+  '05b': (s, o) => o.heldFor < 2,                           // one-arm hang on a crimp: no
+  '06': (s, o) => o.heldFor >= 10,                          // one crimp + good feet: holdable
+  '07a': (s) => s.state === 'climb' && s.pump[0] > 0.2,     // two crimps + feet: holdable but pumps
+  '07b': (s, o) => o.heldFor > 1 && o.heldFor < 8,          // two crimps, feet cut: a few seconds
+  '08a': (s) => s.state === 'climb',                        // slopers with hips under hold
+  '08b': (s) => Math.max(...s.pump) > 0.4 || s.state !== 'climb', // ... swing the hips out and they fight you
+  '09': (s, o) => o.caught === true,                        // a flick reaches a hold out of static reach
+  '10': (s, o) => o.caught >= 1,                            // a two-hand dyno is catchable
+  '11': (s, o) => s.E > +o.at0.split(' ')[0] + 5,           // resting on jugs with good feet recovers
+  '11b': (s) => Math.max(...s.pump) > 0.5,                  // crimps don't let you recover
+  '11c': (s) => s.pump[0] < 0.5,                            // shaking out a free arm clears pump
+  '12': (s, o) => o.moves.split(',').some(m => m === 'true'), // tired, you can still move (badly)
+};
+let failed = 0;
 const run = (name, route, fn) => {
   if (only && !name.includes(only)) return;
   const g = new SI.Game(); g.load(route); const b = new Bot(g);
   const out = fn(b, g) || {};
   const s = b.snap();
+  const ex = EXPECT[name.split(' ')[0]], pass = ex ? !!ex(s, out) : true;
+  if (!pass) failed++;
+  name = (pass ? 'PASS ' : 'FAIL ') + name;
   if (process.env.BRIEF) { console.log(`${name.padEnd(36)} ${s.state.padEnd(5)} t=${String(s.t).padEnd(5)} E=${String(s.E).padEnd(5)} P=${s.pump.join("/").padEnd(9)} ${Object.entries(out).filter(([k]) => !/afterStand|atCatch/.test(k)).map(([k, v]) => k + '=' + (typeof v === 'object' ? JSON.stringify(v) : v)).join(' ')}`); return; }
   console.log(`\n## ${name}\n  state=${s.state} t=${s.t}s E=${s.E} pump=${s.pump} hips=${s.hips} H=${s.H} N=${s.N}\n  ${s.limbs.join(' | ')}`);
   for (const k in out) console.log(`  ${k}: ${typeof out[k] === 'object' ? JSON.stringify(out[k]) : out[k]}`);
@@ -107,3 +134,6 @@ run('12 fatigued moves', lab([[460, 0]], [[180, -150, 'E'], [222, -150, 'E'], [1
   b.wait(2);
   return { moves: r.join(','), tremor: g.st.tremor().toFixed(2) };
 });
+
+console.log(failed ? `\n${failed} scenario(s) FAILED` : '\nall scenarios pass');
+process.exitCode = failed ? 1 : 0;
