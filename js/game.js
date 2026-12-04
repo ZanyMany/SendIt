@@ -107,7 +107,8 @@ GP.grab = function (l, c) {
 GP.findContact = function (l, rad, onlyHolds, stretch = 1) {
   const e = this.cl.p[l.end], r = this.cl.p[l.root]; let best = null, bd = 1e9;
   // only contacts the limb can physically reach without folding past its joint limit
-  const reach = (x, y) => { const d = Math.hypot(x - r.x, y - r.y); return d > l.lo + 2 && d < l.hi + stretch; };
+  // (feet may take a high step a little inside the fold: the leg then rocks the hips up over it)
+  const reach = (x, y) => { const d = Math.hypot(x - r.x, y - r.y); return d > l.lo + (l.hand ? 2 : -7) && d < l.hi + stretch; };
   for (const h of this.holds) {
     if (l.hand && h.T.footOnly) continue;
     if (!reach(h.x, h.y)) continue;

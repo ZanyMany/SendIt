@@ -13,7 +13,7 @@ SI.HOLDS = {
   S: { name: 'Sloper',     r: 16, cap: 0.56, cl: 0.78,  incut: 0.1, rest: 0.35,pump: 1.3, fc: 0.9, cone: 55, depth: 10 },
   P: { name: 'Pinch',      r: 10, cap: 0.64, cl: 0.0,   incut: 0.5, rest: 0.3, pump: 1.4, fc: 1.0, cone: 70, depth: 9 },
   K: { name: 'Pocket',     r: 9,  cap: 0.6,  cl: 0.35,  incut: 0.8, rest: 0.25,pump: 1.5, fc: 1.0, cone: 60, depth: 6 },
-  U: { name: 'Undercling', r: 13, cap: 0.92, cl: 0.2,   incut: 0.7, rest: 0.4, pump: 1.15,fc: 0.5, cone: 30, depth: 8, a: -90 },
+  U: { name: 'Undercling', r: 13, cap: 0.92, cl: 0.05,  incut: 0.7, rest: 0.4, pump: 1.15,fc: 0.5, cone: 30, depth: 8, a: -90 },
   F: { name: 'Foot chip',  r: 6,  cap: 0,    cl: 1,     incut: 0,   rest: 0,   pump: 0,   fc: 1.35,cone: 80, depth: 4, footOnly: true },
 };
 SI.HOLD_HINT = {

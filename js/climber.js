@@ -105,6 +105,12 @@ CP.place = function (h0, h1, f0, f1, env) {
 // pin a limb end to a contact {x,y,...}
 CP.attach = function (l, c) {
   const e = this.p[l.end];
+  // grab the hold where the hand/foot actually lands on it (within its rim), don't teleport the limb onto its centre:
+  // a snap of a few cm stretches the bones instantly and kicks the whole body
+  if (c.h) {
+    const dx = e.x - c.x, dy = e.y - c.y, d = Math.hypot(dx, dy), k = d > 1e-6 ? Math.min(d, c.h.r * 0.5) / d : 0;
+    c.x += dx * k; c.y += dy * k;
+  }
   l.hold = c; e.x = e.px = c.x; e.y = e.py = c.y;
   l.tl = clamp(this.dist(l), l.min + 0.5, l.hi - 0.3);
   l.tl2 = this.dist2(l);
@@ -175,13 +181,17 @@ CP.budgets = function (l, strength) {
     // you don't actively pull a hold in a direction that rips it off (pulling UP on a jug below your shoulder);
     // passive loads (gravity on a straight arm) still count in full
     const d = l.hold && l.hold.h ? [Math.cos(l.hold.h.a), Math.sin(l.hold.h.a)] : l.hold && l.hold.face ? l.hold.face.press : null;
-    if (d) {
-      const dx = r.x - e.x, dy = r.y - e.y, dl = Math.hypot(dx, dy) || 1, dot = (dx * d[0] + dy * d[1]) / dl;
-      const cl = l.hold.h ? l.hold.h.T.cl : 0.6;
-      const t = clamp((dot - cl + 0.25) / 0.45, 0, 1);
-      tb *= 0.04 + 0.96 * t * t * (3 - 2 * t);
-    }
     cb = below > 4 ? Mu.armPushLow * clamp((below - 4) / 20, 0.2, 1) : Mu.armPushHigh;
+    l.bp = 1;
+    if (d) {
+      const cl = l.hold.h ? l.hold.h.T.cl : 0.6;
+      // how well a force on the hand along (ux,uy) is held by this hold: 0.04 (rips it off) .. 1
+      const ok = (ux, uy) => { const n = Math.hypot(ux, uy) || 1, t = clamp(((ux * d[0] + uy * d[1]) / n - cl + 0.25) / 0.45, 0, 1); return 0.04 + 0.96 * t * t * (3 - 2 * t); };
+      tb *= ok(r.x - e.x, r.y - e.y);
+      // pushing works the same way: pressing a jug from above is a mantle, shoving it upward just pops the hand off
+      cb *= ok(e.x - r.x, e.y - r.y);
+      const hp = this.p[l.brace.a]; l.bp = ok(e.x - hp.x, e.y - hp.y);
+    }
   } else {
     if (below > 0) {
       const flexed = clamp(below / (l.hi * 0.55), 0, 1);
@@ -320,7 +330,7 @@ CP.substep = function (h, env, settling) {
       if (!l.hand) this.solve(l.limit, h2, 0, Infinity);
       if (l.hold) {
         l.tendon.len = l.tl; this.solve(l.tendon, h2, -l.tb * BW * h2, l.cb * BW * h2);
-        l.brace.len = l.tl2; this.solve(l.brace, h2, -l.bb * (l.hand ? 1 : 0) * BW * h2, l.bb * (l.hand ? Mu.braceArmPush : 1) * BW * h2);
+        l.brace.len = l.tl2; this.solve(l.brace, h2, -l.bb * (l.hand ? 1 : 0) * BW * h2, l.bb * (l.hand ? Mu.braceArmPush * l.bp : 1) * BW * h2);
       }
     }
   }
@@ -354,7 +364,7 @@ CP.substep = function (h, env, settling) {
     else if (l.lam >= l.cb * BW * h2 * 0.985 && d < l.tl) { l.tl = Math.max(d, l.min + 0.5); l.sat = 1; }
     // brace yields too
     const d2 = this.dist2(l), bl = l.bb * BW * h2 * 0.985;
-    if (l.brace.lam >= bl * (l.hand ? Mu.braceArmPush : 1) || l.brace.lam <= -bl * (l.hand ? 1 : 0) - 1e-9) l.tl2 = d2;
+    if (l.brace.lam >= bl * (l.hand ? Mu.braceArmPush * l.bp : 1) || l.brace.lam <= -bl * (l.hand ? 1 : 0) - 1e-9) l.tl2 = d2;
     const a = C().grip.smoothing;
     l.Fs[0] += (l.F[0] - l.Fs[0]) * a; l.Fs[1] += (l.F[1] - l.Fs[1]) * a;
   }
