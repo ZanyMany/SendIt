@@ -40,7 +40,7 @@ CP.build = function () {
     };
   };
   this.L = [limb(0, true, -1, LS, 5, 6), limb(1, true, 1, RS, 7, 8), limb(2, false, -1, LH, 9, 10), limb(3, false, 1, RH, 11, 12)];
-  this.bodyTarget = null; this.explosive = 0; this.reach = null;
+  this.bodyTarget = null; this.explosive = 0; this.reach = null; this.twist = 0;
 };
 
 // ---- geometry helpers ----
@@ -112,6 +112,10 @@ CP.attach = function (l, c) {
     c.x += dx * k; c.y += dy * k;
   }
   l.hold = c; e.x = e.px = c.x; e.y = e.py = c.y;
+  // the limb's own muscles brake its swing as it lands: the knee/elbow ends up moving with the limb (halfway between a
+  // still end and the root), instead of flying on and yanking the freshly placed end off with its momentum
+  const m = this.p[l.mid], r = this.p[l.root];
+  m.px = m.x - (r.x - r.px) * 0.5; m.py = m.y - (r.y - r.py) * 0.5;
   l.tl = clamp(this.dist(l), l.min + 0.5, l.hi - 0.3);
   l.tl2 = this.dist2(l);
   l.lam = l.lamLo = 0; l.slip = 0; l.thrown = 0; l.drag = null;
@@ -125,9 +129,11 @@ CP.detach = function (l) {
 // torso tilt (rad, + = shoulders right of hips)
 CP.tilt = function () { const s = this.shoulders(), h = this.hips(); return Math.atan2(s.x - h.x, h.y - s.y); };
 // root (shoulder/hip) positions of a rigid upright-ish torso with the hips at t
+// torso angle the posture aims for: eased toward upright, turned into a sideways reach (twist)
+CP.poseAng = function () { const u = C().posture.upright; return clamp(this.tilt(), -0.5, 0.5) * (1 - u) + (this.twist || 0) * u; };
 CP.poseRoots = function (t, ang) {
   const B = C().body;
-  if (ang == null) { const a = this.tilt(); ang = clamp(a, -0.5, 0.5) * 0.8; }
+  if (ang == null) ang = this.poseAng();
   const c = Math.cos(ang), s = Math.sin(ang), T = B.torso;
   const at = (ox, oy) => ({ x: t.x + ox * c - oy * s, y: t.y + ox * s + oy * c });
   const r = [];
@@ -140,7 +146,7 @@ CP.poseRoots = function (t, ang) {
 CP.feasible = function (t, from, loose) {
   const att = this.L.filter(l => l.hold), hp = this.hips();
   from = from || hp;
-  const ang = clamp(this.tilt(), -0.5, 0.5) * 0.8;
+  const ang = this.poseAng();
   const rootAt = (l, x, y) => this.poseRoots({ x, y }, ang)[l.root];
   let tx = t.x, ty = t.y;
   // a launch (throw/dyno) aims past what the limbs can hold: they extend at full speed and momentum does the rest
@@ -355,7 +361,14 @@ CP.substep = function (h, env, settling) {
       // folded past the in-plane minimum the elbow is out of the plane: its swing doesn't load the hold
       lam *= clamp((rl - 4) / (B.armMin + 2), 0, 1);
       fx += lam * rx / rl; fy += lam * ry / rl;
-    } else add(m, l.bone2.lam);
+    } else {
+      // a foot: the shin pressing down loads the hold in full, but a shin PULLING on it only lifts the foot once the leg
+      // is nearly straight. With a bent knee, the knee swinging (body rising, leg carried along) rotates the leg
+      // instead: its inertia doesn't peel a freshly placed foot off
+      let lam = l.bone2.lam;
+      if (lam < 0) lam *= clamp((this.dist(l) - (l.hi - 14)) / 10, 0, 1);
+      add(m, lam);
+    }
     // force ON the hold = force the limb pulls the end with (tension pulls the hold toward the root)
     l.F[0] = fx / h2 / BW; l.F[1] = fy / h2 / BW;
     const d = this.dist(l);

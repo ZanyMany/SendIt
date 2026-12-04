@@ -8,6 +8,7 @@
     "betas": "node tests/betas.js",
     "solve": "node tests/solve.js all 10",
     "playtest": "node tests/playtest.js shots",
-    "controls": "node tests/controls.js"
+    "controls": "node tests/controls.js",
+    "movement": "node tests/movement.js"
   }
 }

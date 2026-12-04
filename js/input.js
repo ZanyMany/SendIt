@@ -7,6 +7,7 @@
 //   - Q W / A S (or 1 2 / 3 4): select left/right hand, left/right foot. Esc clears. The on-screen limb pad does the
 //     same on touch.
 //   - with a limb selected, tap a hold: that limb reaches for it. Press-and-drag on the wall: that limb follows.
+//   - while a limb is on its way, tap another hold to redirect it, or empty wall / Esc to cancel (it goes back)
 //   - drag the torso: move the hips (a tap on it, with a limb selected, aims at the hold under it instead).
 // On release the target is the hold under the finger, for the limb being moved, and nothing else. If it can't be
 // reached the game says so instead of moving a different limb. The physics still decides whether a move works.
@@ -27,7 +28,7 @@ function Input(canvas, game, cam) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     const k = KEYS[e.key.toLowerCase()];
     if (k != null) this.select(k);
-    else if (e.key === 'Escape') this.select(null);
+    else if (e.key === 'Escape') { if (this.sel == null || !this.g.cancelLimb(this.sel)) this.select(null); } // cancel a move first
   });
 }
 const IP = Input.prototype;
@@ -111,8 +112,11 @@ IP.up = function (e, cancel) {
     this.g.dropLimb(p.k, v.x, v.y, cancel ? null : w);
   } else if (p.kind === 'body') this.g.dropBody();
   else if (!cancel && p.kind === 'press') {
+    // tapped right next to the selected limb, but on a different hold (closely spaced holds): that's an aim at the hold
+    const l = this.g.cl.L[p.k], e = this.g.cl.p[l.end], h = p.wasSel ? this.g.holdAt(w.x, w.y, l, 4) : null;
+    if (h && (!l.hold || l.hold.h !== h) && Math.hypot(h.x - w.x, h.y - w.y) < Math.hypot(e.x - w.x, e.y - w.y)) this.g.reachFor(p.k, h);
     // tap on limbs: tapping the selected one again cycles through the limbs stacked there
-    if (p.wasSel && p.ks.length > 1) this.select(p.ks[(p.ks.indexOf(p.k) + 1) % p.ks.length]);
+    else if (p.wasSel && p.ks.length > 1) this.select(p.ks[(p.ks.indexOf(p.k) + 1) % p.ks.length]);
     // tapped a limb sitting on a hold the previously selected limb could match onto: say how to match
     else if (p.prev != null && !p.wasSel) {
       const l = this.g.cl.L[p.k], o = this.g.cl.L[p.prev];
@@ -121,8 +125,9 @@ IP.up = function (e, cancel) {
   } else if (!cancel && (p.kind === 'aim' || (p.kind === 'bpress' && p.k != null))) {
     // tap on the wall: the selected limb reaches for the hold that was tapped
     const h = this.g.holdAt(w.x, w.y, this.g.cl.L[p.k]);
+    // a new hold mid-move redirects the limb (the reach just continues toward it); empty wall cancels the move
     if (h) this.g.reachFor(p.k, h);
-    else this.g.emit('hint', { x: w.x, y: w.y, txt: this.g.holdAt(w.x, w.y) ? 'feet only' : 'tap a hold' });
+    else if (!this.g.cancelLimb(p.k)) this.g.emit('hint', { x: w.x, y: w.y, txt: this.g.holdAt(w.x, w.y) ? 'feet only' : 'tap a hold' });
   }
   this.updFocus();
 };

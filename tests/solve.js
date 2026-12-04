@@ -1,7 +1,7 @@
 // Beta finder: a small beam search over the same move tokens tests/betas.js uses (LH6, RF9, UP, ...).
 // Every candidate is actually climbed through the player intent API on a snapshot of the game, so a beta it finds
 // is a real ascent under the current physics. Used to check that every route goes and to suggest betas.
-// Usage: node tests/solve.js <routeIndex> [beamWidth=4] [-v]
+// Usage: node tests/solve.js <routeIndex> [beamWidth=4] [-v]     (PREFIX='tokens' to start from a known opening)
 const { boot, Bot } = require('./harness');
 const SI = boot();
 const { step, run } = require('./betas');
@@ -65,7 +65,11 @@ function score(g, seq) {
 
 function solve(route, W = 4, verbose = false, maxDepth = 45) {
   const g0 = new SI.Game(); g0.load(route);
-  let beam = [{ g: g0, seq: [], s: 0 }]; const visited = new Map();
+  // PREFIX='LH6 RF5 ...': climb a known opening first, then search from there
+  const pre = (process.env.PREFIX || '').split(/\s+/).filter(Boolean), b0 = new Bot(g0);
+  for (const tok of pre) { step(g0, b0, tok); if (g0.state === 'climb') b0.wait(0.15); }
+  if (g0.state !== 'climb') return { sent: false, seq: pre };
+  let beam = [{ g: g0, seq: pre, s: 0 }]; const visited = new Map();
   for (let depth = 0; depth < maxDepth; depth++) {
     const next = [];
     for (const node of beam) {

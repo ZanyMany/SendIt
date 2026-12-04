@@ -11,6 +11,7 @@ npm run betas          # replay the stored beta of every route
 npm run solve          # search for betas from scratch (slow-ish, ~1 min)
 npm run playtest       # optional: real browser playtest (needs Playwright + Chromium)
 npm run controls       # optional: limb-control checks in a real browser (desktop + phone)
+npm run movement       # optional: whole-body movement checks in a real browser (desktop + phone)
 ```
 
 ## 1. Physics scenarios: `tests/scenarios.js`
@@ -57,23 +58,23 @@ on a snapshot of the game. Static moves are preferred, and throws are used only 
 
 ### Grades
 
-Grades are set from what the physics measures on each route's beta, not from the hold labels. The rough difficulty is
+Grades are set from what the physics measures on each route's beta, not from the hold labels. The figures below are for the betas re-solved under the whole-body movement model (`docs/MOVEMENT.md`); Leap of Faith's jug was raised 6 cm so it still needs a dyno. The rough difficulty is
 D = strain + 2 · peak pump + (100 − lowest energy) / 15:
 
 | Grade | Route | Style | D |
 |---|---|---|---|
-| V0 | Warm Welcome | vertical jugs | 0.2 |
-| V1 | Pinch Me | pinches | 2.4 |
-| V1 | Glass Slab | −16° slab, volumes, smears | 3.5 |
-| V2 | The Bulge | bulge with volumes | 3.5 |
-| V2 | Sidewinder | sidepulls, body position | 4.3 |
-| V3 | Crimp Line | crimps | 5.6 |
-| V3 | Cave Jugs | 35° power endurance | 4.5 (energy-bound) |
-| V4 | Underworld | 15° underclings | 6.1 |
-| V5 | Roof Rat | 60° roof and lip | 6.7 |
-| V5 | Slopes | slopers, hips under | 8.4 |
+| V0 | Warm Welcome | vertical jugs | 1.7 |
+| V1 | Pinch Me | pinches | 3.0 |
+| V1 | Glass Slab | −16° slab, volumes, smears | 1.4 |
+| V2 | The Bulge | bulge with volumes | 2.8 |
+| V2 | Sidewinder | sidepulls, body position | 4.7 |
+| V3 | Crimp Line | crimps | 5.5 |
+| V3 | Cave Jugs | 35° power endurance | 4.8 (energy-bound) |
+| V4 | Underworld | 15° underclings | 7.3 |
+| V5 | Roof Rat | 60° roof and lip | 8.0 |
+| V5 | Slopes | slopers, hips under | 8.6 |
 | V6 | Leap of Faith | needs a dyno (no static beta exists) | skill, not D |
-| V7 | The Crux | slab into a 26° overhang, poor holds | 15 |
+| V7 | The Crux | slab into a 26° overhang, poor holds | 9.2 |
 
 When you change the physics, run `npm test`. If a beta breaks, `node tests/solve.js <i> 10` usually finds a new one.
 If it can't, the route has become impossible, so fix the layout rather than the test.
@@ -125,5 +126,39 @@ How the controls resolve intent (`js/input.js`, `GP.reachFor` / `GP.dropLimb` in
 
 - **The selection is explicit and sticky.** Tapping a limb selects it. So do Q, W, A and S (or 1–4) and the limb pad. Esc clears the selection. A tap on a limb never moves another limb.
 - **The release point decides the hold.** It's the hold under your finger, not one the hand happens to pass.
-- **The target is held.** The limb keeps reaching for it through its muscle for up to 1.1 s. If it can't get there, it reports "can't reach" and returns to the hold it came from.
+- **The target is held.** The limb keeps reaching for it through its muscle, with the body helping, for as long as it gets closer or the body is still moving. If a settled body can't bring it any closer, it reports "can't reach" and returns to the hold it came from.
 - **Clearly unreachable targets are refused up front** (with "out of reach", "stand up first" or "feet only"), so nothing lets go.
+
+## 6. Whole-body movement: `tests/movement.js`
+
+This runs in a real browser on a desktop and a phone viewport, with real key, mouse and touch input. The page records
+every physics tick: hips, shoulders, torso angle, every hand and foot, and every hold. The checks are computed from that
+record, so they measure what the body actually did. See `docs/MOVEMENT.md` for the model.
+
+Every move is checked for:
+
+- **No freeze:** while a hand or foot travels, the torso is never still (under 3 cm/s) for more than 6 ticks.
+- **No dead stop:** the body never goes from moving to still in the ticks around a grab.
+- **No teleport:** no hand or foot moves further in one tick than a limb can travel (7 cm).
+- **Follow:** where it matters, the torso moves with the limb (torso cm per hand/foot cm).
+
+| # | Scenario | Checked |
+|---|---|---|
+| 1 | Right hand moves, three limbs attached | Lands on the target, others hold, follow ≥ 0.3 |
+| 2 | Left hand moves while hanging feet-off on an overhang | Lands while the body hangs and swings off the right arm |
+| 3 | A foot moves with both hands on | Lands, hips shift over the standing foot (follow ≥ 0.2) |
+| 4 | Target changed mid-move | Ends on the new hold, never touched the first, one continuous motion |
+| 5 | Move cancelled (Esc, or a tap on empty wall) | Returns to its hold, nothing else moves |
+| 6 | Two holds 15 cm apart | Travels there (no snap) in under 0.9 s |
+| 7 | Long reach, beyond arm length | Caught, with the hips travelling more than 8 cm into the lean |
+| 8 | Hand and foot sent one right after the other | Both moving at once (no queue), both land |
+| 9 | Hips dragged | Hips move more than 10 cm, all four limbs keep their holds |
+| 10 | Six moves, each started as soon as the last lands | Climbs through; no freeze, stop or jump; no frame gap over 60 ms |
+
+Run against the previous movement code, the same test catches what was wrong:
+
+- hands and feet snapping 8–12 cm onto holds in a single tick
+- the torso barely moving during a foot move (follow 0.14 against 0.30 now)
+- taps on a hold right next to the selected hand being ignored
+- no redirect or cancel
+- a second limb queued instead of moving with the first

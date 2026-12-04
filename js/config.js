@@ -118,9 +118,24 @@ SI.CFG = {
     catchStretch: 6,     // a catch can land this far past full reach (shoulder girdle stretches, the arm takes the shock)
   },
 
+  posture: {
+    // the whole body works on every move: one hip goal every tick = pose (where you put the body) + lean (the body
+    // following every moving limb) + weight shift (over the standing foot). Nothing waits for anything else.
+    follow: 0.14,        // how much the shoulders/hips always go with a reaching hand (fraction of its reach)
+    comfort: 0.74,       // beyond this fraction of arm/leg length the body starts helping the reach...
+    assist: 0.55,        // ...taking this share of the extra distance, until full reach (then all of it, up to leanMax)
+    twist: 0.32,         // torso rotation into a sideways reach (rad at full reach)
+    footShift: 0.45,     // share of the way the hips move over the standing foot while the other foot is off
+    shiftMax: 14,        // cm
+    upright: 0.2,        // share of the torso angle the posture straightens (toward the twist) per goal update
+    settle: 1.0,         // after a move the body keeps going to where it was heading for up to this long (s), then holds
+    tau: 0.11,           // smoothing time constant of the lean (s): continuous, never a jump
+    stall: 0.4,          // a targeted limb gives up after this long without getting closer (s)...
+    maxReach: 3.0,       // ...or after this long in total
+  },
   input: {
     snap: 10,            // a release/tap counts as "on" a hold within its size + this (cm)
-    targetTime: 1.1,     // how long a limb keeps reaching for its target hold before giving up (s)
+    arrive: 2.5,         // a limb takes a hold when its end is within this of the grip (cm): it travels there, never jumps
     dragStart: 8,        // px of movement before a press on a limb lets go of its hold and starts dragging
   },
   camera: {

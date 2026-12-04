@@ -30,7 +30,9 @@ class Bot {
       if (!this.tick()) return false;
     }
     if (!this.tick(Math.round(hold * 60))) return false;
-    g.dropLimb(k, 0, 0);
+    // released over the target, exactly like the pointer input: the limb keeps reaching for the hold under it
+    g.dropLimb(k, 0, 0, T);
+    for (let i = 0; i < 240 && l.target && !l.hold; i++) if (!this.tick()) return false;
     return !!l.hold;
   }
   // like a player: first put the body where limb k can comfortably reach the target, then move the limb
