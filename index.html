@@ -22,6 +22,10 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 .sub{font-size:13px;opacity:.85;white-space:nowrap}
 .mid{flex:1}
 .bar{height:12px;border-radius:7px;background:#0007;overflow:hidden;border:2px solid #fff3;margin-top:4px}
+.meters{display:flex;align-items:center;gap:5px;margin-top:4px}.meters .bar{flex:1;margin:0}
+.pump{width:9px;height:18px;border-radius:4px;background:#0007;border:2px solid #fff3;display:flex;align-items:flex-end;overflow:hidden}.pump i{display:block;width:100%;height:0;background:#e8c79a}
+.rest{font-size:11px;font-weight:700;color:#7dffb0;opacity:0;transition:opacity .3s;width:48px}.rest.on{opacity:1}
+.prob .n small{display:block;font-weight:500;font-size:12px;opacity:.7}
 .bar i{display:block;height:100%;width:100%;background:#41d17f;border-radius:5px}
 .btn{pointer-events:auto;width:44px;height:44px;flex:none;border-radius:12px;border:0;background:#0008;color:var(--ink);font:900 19px Rubik,sans-serif}
 .toast{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%);font-weight:900;font-size:30px;text-shadow:0 3px 0 #0008;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
@@ -49,7 +53,8 @@ details ul{margin:8px 0 0;padding-left:18px}details li{margin:4px 0}
 <canvas id="c"></canvas>
 <div class="hud" id="hud" hidden>
   <button class="btn" id="menuB" aria-label="Problems">☰</button>
-  <div class="mid"><div class="pn" id="pn"></div><div class="sub" id="att"></div><div class="bar" aria-label="Forearm pump"><i id="st"></i></div></div>
+  <div class="mid"><div class="pn" id="pn"></div><div class="sub" id="att"></div>
+    <div class="meters"><div class="bar" aria-label="Energy"><i id="st"></i></div><div class="pump" aria-label="Left forearm pump"><i id="pumpL"></i></div><div class="pump" aria-label="Right forearm pump"><i id="pumpR"></i></div><span class="rest" id="rest">resting</span></div></div>
   <button class="btn" id="retry" aria-label="Restart attempt">↺</button>
 </div>
 <div class="toast" id="toast"></div>
@@ -62,13 +67,14 @@ details ul{margin:8px 0 0;padding-left:18px}details li{margin:4px 0}
     <details>
       <summary>How to climb</summary>
       <ul>
-        <li><b>Climb with your feet.</b> Put a foot on a higher hold and you stand up onto it. Then your hands can reach higher.</li><li>White circles show which holds the limb you're dragging can reach. Drag past them and your body leans after it, as far as your other limbs allow.</li><li>You can still drag your body directly for big pushes and dynos.</li>
-        <li>Rings on your limbs show the load. When one turns red, that limb is about to slip.</li>
-        <li>Jugs hold from almost any angle. Crimps and slopers only hold when you pull down, so keep your hips under slopers.</li>
-        <li>Dark lip on top (orange) = undercling: keep your body above it. Sidepulls only hold when you lean away from them.</li>
-        <li>Feet only stick when you push down on them. Pull up on a foot and it pops off.</li>
-        <li>Fast body drags carry momentum. Let go of a hand mid-throw to dyno.</li>
-        <li>Match both hands on the TOP hold to send.</li>
+        <li><b>Drag a hand or foot</b> to move it. White circles show the holds it can reach; release on one to grab it.</li>
+        <li><b>Drag your body</b> (torso) to shift your hips. Standing up on your feet is how you gain height — legs are far stronger than arms.</li>
+        <li><b>Rings show load.</b> Green is easy, red is about to go. Slipping isn't instant: a red ring starts to shake first, so you have a moment to fix your position.</li>
+        <li><b>Every hold has a direction.</b> Jugs hold almost any way. Crimps and slopers want you to pull down and keep your hips under them. Underclings want your body above. Sidepulls want you to lean away.</li>
+        <li><b>Feet stick when you push into them.</b> On overhangs keep tension; on slabs trust friction and stand on smears.</li>
+        <li><b>Energy</b> (big bar) drains with hard work and comes back on good rests. <b>Pump</b> (small bars) builds in each forearm on small holds; shake out a free arm or rest on straight arms to recover.</li>
+        <li><b>Flick a hand</b> fast and let go to throw for a hold. Push with your body as you throw for a dyno. Nothing homes in: aim for it.</li>
+        <li>Match both hands on the <b>TOP</b> hold to send. R restarts, D shows physics debug.</li>
       </ul>
     </details>
   </div>
@@ -83,240 +89,19 @@ details ul{margin:8px 0 0;padding-left:18px}details li{margin:4px 0}
   </div>
 </div>
 
-<script>
-{
-const $=id=>document.getElementById(id);
-const cv=$('c'),ctx=cv.getContext('2d');
-const SLK=1,TL=53,W=400,VX=55,VW=290,G=1100,DT=1/60,IT=12,MS=5;
-const clamp=(v,a,b)=>v<a?a:v>b?b:v,R=Math.PI/180;
-
-// ---------- hold types ----------
-// q: max grip (fraction of what a jug gives), cl: cos of widest usable pull angle, cone: foot friction cone (deg), pump: forearm cost
-const TY={
- J:{r:13,fc:2,q:1,cl:-.6,cone:100,pump:1,a:90},
- C:{r:9,fc:1.4,q:.62,cl:.5,cone:80,pump:1.7,a:90},
- S:{r:16,fc:0.9,q:.58,cl:.77,cone:55,pump:1.5,a:90},
- P:{r:10,fc:1.2,q:.64,cl:.09,cone:75,pump:1.4,a:90},
- U:{r:13,fc:0.5,q:.9,cl:.1,cone:35,pump:1.2,a:-90},
- F:{r:6,fc:1.4,q:0,cl:1,cone:80,pump:0,a:90}
-};
-// Each problem: holds [x,y,type,pullAngle?]; first two = start hands, next two = start feet, last = TOP
-const PROBS=[
- {n:'Jug Haul',g:'V0',c:'#2fbf71',h:[[178,-150,'J'],[224,-152,'J'],[182,-38,'F'],[220,-42,'F'],[145,-88,'F'],[258,-92,'F'],[200,-118,'F'],[150,-165,'F'],[255,-172,'F'],[150,-212,'J'],[252,-220,'J'],[205,-255,'J'],[160,-292,'J'],[245,-302,'J'],[200,-355,'J'],[210,-418,'J']]},
- {n:'Pinch Me',g:'V1',c:'#f2c230',h:[[175,-155,'P'],[228,-150,'J'],[178,-40,'F'],[230,-44,'F'],[140,-95,'F'],[265,-100,'F'],[205,-135,'F'],[160,-180,'F'],[250,-190,'F'],[145,-220,'P'],[250,-228,'J'],[200,-235,'F'],[140,-250,'F'],[190,-282,'C'],[255,-305,'P'],[165,-355,'J'],[240,-380,'P'],[205,-438,'J']]},
- {n:'Crimp Line',g:'V2',c:'#3a7bd5',h:[[180,-152,'C'],[222,-155,'C'],[185,-40,'F'],[225,-45,'F'],[150,-92,'F'],[250,-100,'F'],[200,-130,'F'],[170,-175,'F'],[245,-185,'F'],[160,-215,'C'],[238,-225,'C'],[205,-232,'F'],[200,-285,'C'],[150,-300,'J'],[230,-280,'F'],[160,-312,'F'],[245,-345,'C'],[175,-365,'C'],[215,-428,'J']]},
- {n:'Sidewinder',g:'V3',c:'#e8475a',h:[[190,-150,'J'],[230,-150,'J'],[190,-40,'F'],[235,-45,'F'],[150,-95,'F'],[280,-90,'F'],[205,-150,'F'],[125,-215,'C',15],[285,-245,'C',165],[160,-190,'F'],[255,-200,'F'],[210,-240,'F'],[140,-300,'P',5],[270,-320,'P',175],[150,-270,'F'],[260,-275,'F'],[205,-372,'C'],[205,-428,'J']]},
- {n:'Slopes',g:'V4',c:'#9b59d0',h:[[180,-160,'S'],[225,-160,'S'],[180,-50,'F'],[225,-52,'F'],[150,-100,'F'],[255,-105,'F'],[200,-140,'F'],[160,-225,'S'],[245,-240,'P'],[165,-185,'F'],[240,-195,'F'],[210,-295,'S'],[150,-320,'C'],[205,-245,'F'],[140,-265,'F'],[250,-310,'F'],[250,-365,'S'],[175,-335,'F'],[200,-420,'J']]},
- {n:'Underworld',g:'V5',c:'#ff8a2a',h:[[185,-150,'J'],[225,-155,'C'],[185,-42,'F'],[230,-45,'F'],[150,-100,'F'],[255,-110,'F'],[175,-205,'U'],[235,-215,'U'],[200,-150,'F'],[160,-185,'F'],[250,-200,'F'],[200,-298,'C'],[200,-260,'F'],[150,-280,'F'],[160,-335,'U'],[255,-345,'F'],[240,-372,'C'],[200,-432,'J']]},
- {n:'Leap of Faith',g:'V6',c:'#2b2b2b',h:[[175,-170,'J'],[225,-170,'J'],[180,-60,'F'],[225,-62,'F'],[150,-105,'F'],[250,-108,'F'],[200,-100,'F'],[200,-350,'J'],[205,-392,'J']]},
- {n:'The Crux',g:'V7',c:'#ff5fa2',h:[[180,-160,'C'],[222,-165,'C'],[190,-55,'F'],[230,-60,'F'],[150,-110,'F'],[240,-150,'F'],[140,-235,'S'],[265,-250,'C',165],[180,-200,'F'],[200,-310,'C'],[150,-290,'F'],[260,-262,'F'],[150,-372,'P',25],[245,-392,'S'],[200,-452,'J']]}
-];
-
-// ---------- climber ----------
-// 0 head 1 chest 2 pelvis 3 Lelbow 4 Lhand 5 Relbow 6 Rhand 7 Lknee 8 Lfoot 9 Rknee 10 Rfoot
-const MASS=[0,3,3,.7,.5,.7,.5,.8,.5,.8,.5],BWM=10.8;
-const P=MASS.map(()=>({x:0,y:0,px:0,py:0}));
-const L=[
- {e:4,m:3,r:1,hand:1,s:-1,lo:18,hi:70,b1:37,b2:34},{e:6,m:5,r:1,hand:1,s:1,lo:18,hi:70,b1:37,b2:34},
- {e:8,m:7,r:2,hand:0,s:-1,lo:25,hi:77,b1:40,b2:38},{e:10,m:9,r:2,hand:0,s:1,lo:25,hi:77,b1:40,b2:38}];
-const BONES=[[1,2,TL,-1]];L.forEach((l,i)=>{BONES.push([l.r,l.m,l.b1,i],[l.m,l.e,l.b2,i]);Object.assign(l,{hold:null,ax:0,ay:0,drag:null,tx:0,ty:0,tl:40,Fx:0,Fy:0,fx:0,fy:0,ratio:0,rs:0,slip:0})});
-
-let auto=null,cur=0,holds=[],bg=[],state='menu',torso=null,stamina=100,attempts=0,fallT=0,offT=0,sendT=0,fx=[],save={};
-try{save=JSON.parse(localStorage.getItem('sendit-v2')||'{}')}catch(e){}
-const store=()=>{try{localStorage.setItem('sendit-v2',JSON.stringify(save))}catch(e){}};
-
-function w(i){if(!i)return 0;for(const l of L){if(l.hold&&l.e===i)return 0;if(l.drag!=null&&(l.e===i||l.m===i))return 0}return 1/MASS[i]}
-function con(i,j,len,li,mu){
- const A=P[i],B=P[j],dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy)||1e-4,wa=w(i),wb=w(j),sw=wa+wb;if(!sw)return;
- let c=(d-len)/sw;if(mu){if(c>0){c=Math.min(c,mu.tb);mu.tb-=c}else{c=Math.max(c,-mu.cb);mu.cb+=c}}const ux=dx/d,uy=dy/d;A.x+=ux*c*wa;A.y+=uy*c*wa;B.x-=ux*c*wb;B.y-=uy*c*wb;
- if(li>=0){const l=L[li];if(l.hold&&j===l.e){l.Fx-=c*ux;l.Fy-=c*uy}}}
-function solve(){
- for(const[i,j,len,li]of BONES){if(li>=0&&L[li].drag!=null)continue;con(i,j,len,li)}
- for(let k=0;k<4;k++){const l=L[k];if(l.hold)con(l.r,l.e,l.tl,k,l)}
- if(L.some(l=>l.hold)){const c=P[1],p=P[2],e=(p.x-c.x)*.08;c.x+=e;p.x-=e}
- for(const l of L)if(l.hold){P[l.e].x=l.ax;P[l.e].y=l.ay}
-}
-function ik(l){
- const r=P[l.r];let dx=l.tx-r.x,dy=l.ty-r.y,d=Math.hypot(dx,dy)||1;const mx=l.b1+l.b2-.5;if(d>mx){dx*=mx/d;dy*=mx/d;d=mx}if(d<10){dx*=10/d;dy*=10/d;d=10}
- const ux=dx/d,uy=dy/d,a=(l.b1*l.b1-l.b2*l.b2+d*d)/(2*d),h=Math.sqrt(Math.max(0,l.b1*l.b1-a*a));let sg=1;if((ux*a-uy*h)*l.s<0)sg=-1;
- const e=P[l.e],m=P[l.m];e.x=e.px=r.x+dx;e.y=e.py=r.y+dy;m.x=m.px=r.x+ux*a-uy*h*sg;m.y=m.py=r.y+uy*a+ux*h*sg}
-
-function others(h,l){return L.find(o=>o!==l&&o.hand&&o.hold===h)}
-function pin(l,h){let x=h.x;if(l.hand&&others(h,l))x+=(l.s)*7;l.hold=h;l.ax=x;l.ay=h.y;const p=P[l.e];p.x=p.px=x;p.y=p.py=h.y;l.slip=0;l.fx=l.fy=0;l.rs=0;
- l.tl=clamp(Math.hypot(P[l.r].x-x,P[l.r].y-h.y)+(l.hand?SLK:0),l.lo,l.hi);if(l.hand)h.chalk=Math.min(1,h.chalk+.4)}
-function canUse(l,h){return h.t!=='F'||!l.hand}
-function findHold(l){const p=P[l.e];let b=null,bd=1e9;for(const h of holds){if(!canUse(l,h))continue;const d=Math.hypot(h.x-p.x,h.y-p.y);if(d<h.r+15&&d<bd){bd=d;b=h}}return b}
-function release(l,why){l.hold=null;l.slip=0;l.ratio=0;l.rs=0;const p=P[l.e];p.px=p.x;p.py=p.y;if(why){fx.push({x:p.x,y:p.y-14,t:0,txt:why});buzz(30)}}
-
-function load(i){
- cur=i;const pr=PROBS[i];
- holds=pr.h.map(([x,y,t,a],k)=>({x,y,t,r:TY[t].r,a:(a??TY[t].a)*R,chalk:0,start:k<2,top:k===pr.h.length-1}));
- let s=i*977+13;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;bg=[];
- for(let k=0;bg.length<28&&k<400;k++){const x=65+rnd()*270,y=-30-rnd()*520,t='JCSPF'[Math.floor(rnd()*5)];if(holds.some(h=>Math.hypot(h.x-x,h.y-y)<40)||bg.some(h=>Math.hypot(h.x-x,h.y-y)<30))continue;bg.push({x,y,t,r:TY[t].r,a:(rnd()*360)*R,hue:Math.floor(rnd()*6)})}
- attempts=0;resize();place();
-}
-function place(){
- const[h1,h2]=holds,cx=(h1.x+h2.x)/2,cy=(h1.y+h2.y)/2,set=(i,x,y)=>{P[i].x=P[i].px=x;P[i].y=P[i].py=y};
- const f1={x:cx-16,y:0,t:'J',r:0,a:90*R,chalk:0,ground:1},f2={x:cx+16,y:0,t:'J',r:0,a:90*R,chalk:0,ground:1};
- L.forEach(l=>{l.hold=null;l.drag=null});torso=null;auto=null;
- set(1,cx,cy+57);set(2,cx,cy+110);set(0,cx,cy+35);
- L.forEach(l=>{const t=[h1,h2,f1,f2][L.indexOf(l)];set(l.e,t.x,t.y)});
- L.forEach(l=>{const a=P[l.r],b=P[l.e];set(l.m,(a.x+b.x)/2+l.s*14,(a.y+b.y)/2)});
- L.forEach((l,k)=>pin(l,[h1,h2,f1,f2][k]));
- L.forEach(l=>{l.tb=l.cb=1e9});
- for(let k=0;k<80;k++)solve();
- relax();
- for(let k=0;k<30;k++)solve();
- P.forEach(p=>{p.px=p.x;p.py=p.y});
- holds.forEach(h=>h.chalk=h.chalk*.6);
- stamina=100;state='climb';offT=0;sendT=0;fallT=0;attempts++;hud();
-}
-
-function step(){
- let drv=null;
- if(state==='climb'){if(torso)drv=[torso.x+torso.ox,torso.y+torso.oy];
-  else{const dl=L.find(l=>l.drag!=null);if(dl){const r=P[dl.r],dx=dl.tx-r.x,dy=dl.ty-r.y,d=Math.hypot(dx,dy)||1,reach=dl.b1+dl.b2-4;
-   if(d>reach&&!L.some(l=>l.hand&&l.hold&&l.rs>.8)){const k=Math.min(d-reach,25)/d,rx=r.x+dx*k,ry=r.y+dy*k;drv=dl.hand?[rx,ry+TL]:[rx,ry]}}
-  else if(auto){auto.t-=DT;if(auto.t<=0||Math.hypot(P[2].x-auto.x,P[2].y-auto.y)<3||L.some(l=>l.hand&&l.hold&&l.rs>.8))auto=null;else drv=[auto.x,auto.y]}}}
- if(drv){let[Dx,Dy]=drv;if(!torso){const hy=Math.max(-1e9,...L.filter(l=>l.hand&&l.hold).map(l=>l.ay));if(hy>-1e9)Dy=Math.max(Dy,hy+TL-30)}
-  for(let k=0;k<10;k++)for(const l of L)if(l.hold){const ry=l.hand?Dy-TL:Dy,vx=Dx-l.ax,vy=ry-l.ay,d=Math.hypot(vx,vy)||1,t=clamp(d,l.lo+1,l.hi-1);if(t!==d){Dx+=vx*(t/d-1);Dy+=vy*(t/d-1)}}
-  const sp=torso?14:7;let mvx=0,mvy=0;for(const[j,oy]of[[2,0],[1,-TL]]){const p=P[j];let dx=Dx-p.x,dy=Dy+oy-p.y,d=Math.hypot(dx,dy);if(d>sp){dx*=sp/d;dy*=sp/d}p.x+=dx;p.y+=dy;p.px+=dx;p.py+=dy;if(j===2){mvx=dx;mvy=dy}}
-  if(torso){torso.vx=mvx;torso.vy=mvy}relax()}
- for(let i=1;i<P.length;i++){if(!w(i))continue;const p=P[i],vx=(p.x-p.px)*.992,vy=(p.y-p.py)*.992;p.px=p.x;p.py=p.y;p.x+=vx;p.y+=vy+G*DT*DT}
- if(state==='climb')for(const l of L)if(!l.hold&&l.drag==null){const r=P[l.r],c=P[1],p=P[2],ux=(c.x-p.x)/TL,uy=(c.y-p.y)/TL;
-  const tx=l.hand?r.x+l.s*34+ux*30:r.x+l.s*20-ux*55,ty=l.hand?r.y+uy*30+10:r.y-uy*55;const e=P[l.e];e.x+=(tx-e.x)*.12;e.y+=(ty-e.y)*.12}
- for(const l of L)if(l.drag==null&&w(l.m)){P[l.m].x+=l.s*.25;P[l.r].x-=l.s*.25*MASS[l.m]/MASS[l.r]}
- const BWI=BWM*G*DT*DT;for(const l of L){l.Fx=l.Fy=0;const th=clamp((1-l.rs)*4,.08,1),rel=l.ay-P[l.r].y,above=rel>4,ab=clamp((rel+2)/14,.03,1);l.tb=BWI*th*(l.hand?.95:(above?.04:.5));l.cb=BWI*th*(l.hand?(above?.95:.04):1.6*ab);if(l.drag!=null)ik(l)}
- for(let k=0;k<IT;k++)solve();
- for(const l of L)if(l.drag!=null)ik(l);
- for(let i=1;i<P.length;i++){const p=P[i];if(p.y>0){p.y=0;p.px+=(p.x-p.px)*.6}}
- {const c=P[1],p=P[2],dx=c.x-p.x,dy=c.y-p.y,d=Math.hypot(dx,dy)||1;P[0].x=c.x+dx/d*22;P[0].y=c.y+dy/d*22}
- if(state==='fall'){fallT+=DT;if(fallT>1.1)place();return}
- if(state!=='climb')return;
- const BW=BWM*G*DT*DT;let pump=0,hl=0,hn=0;
- for(const l of L){if(!l.hold){l.ratio=0;continue}
-  l.fx+=(l.Fx/BW-l.fx)*.3;l.fy+=(l.Fy/BW-l.fy)*.3;
-  const m=Math.hypot(l.fx,l.fy),h=l.hold,T=TY[h.t];let r=0;
-  if(l.hand){hn++;if(m>.04){const dot=(l.fx*Math.cos(h.a)+l.fy*Math.sin(h.a))/m,q=T.q*Math.pow(clamp((dot-T.cl)/(1-T.cl),0,1),.4),cap=1.3*(.3+.7*stamina/100)*q;r=m/(cap+.12);pump+=m*T.pump;hl+=m}}
-  else if(m>.03){const dot=l.fy/m,cc=Math.cos(T.cone*R),f=dot>=cc?1:Math.pow(clamp((dot+.35)/(cc+.35),0,1),1.5);r=m/(T.fc*f+.2)}
-  l.ratio=r;l.rs+=(r-l.rs)*.15;
-  const rr=l.hand?r:l.rs;if(rr>1){l.slip+=DT;if(l.slip>(l.hand?.12:.1))release(l,l.hand?'slip!':'foot!')}else l.slip=Math.max(0,l.slip-DT*2)}
- stamina=clamp(stamina+(5-pump*8)*DT,0,100);
- hn=L.filter(l=>l.hand&&l.hold).length;
- if(!hn){const dh=L.some(l=>l.hand&&l.drag!=null);offT+=DT;const onMat=[2,8,10].some(i=>P[i].y>-1);if(onMat||offT>(dh?1.1:.5))fall()}else offT=0;
- const top=holds[holds.length-1];
- if(L[0].hold===top&&L[1].hold===top){sendT+=DT;if(sendT>.6)sent()}else sendT=0;
-}
-function fall(){state='fall';fallT=0;L.forEach(l=>{if(l.hold)release(l);l.drag=null});torso=null;toast('Off!','Attempt '+(attempts+1)+' coming up');buzz([40,30,40])}
-function sent(){state='sent';const pr=PROBS[cur],prev=save[pr.n];if(!prev||attempts<prev)save[pr.n]=attempts;store();
- $('sentT').textContent=attempts===1?'FLASH!':'SENT!';$('sentS').textContent=`${pr.g} · ${pr.n} · ${attempts} attempt${attempts>1?'s':''}`;
- $('next').hidden=cur>=PROBS.length-1;$('sent').hidden=false;buzz([20,40,20,40,60])}
-
-// ---------- input ----------
-function toWorld(e){return[(e.clientX-offX)/scale+VX,(e.clientY-offY)/scale]}
-function segDist(px,py,a,b){const dx=b.x-a.x,dy=b.y-a.y,t=clamp(((px-a.x)*dx+(py-a.y)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(px-a.x-t*dx,py-a.y-t*dy)}
-cv.addEventListener('pointerdown',e=>{
- if(state!=='climb')return;e.preventDefault();auto=null;const[x,y]=toWorld(e);
- let best=null,bd=36;for(const l of L){if(l.drag!=null)continue;const p=P[l.e],d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best=l}}
- const td=Math.min(segDist(x,y,P[1],P[2]),Math.hypot(P[0].x-x,P[0].y-y)),canT=!torso&&L.some(l=>l.hold);
- if(best&&!(canT&&td<bd)){if(best.hold)release(best);best.drag=e.pointerId;best.tx=x;best.ty=y;cv.setPointerCapture(e.pointerId);return}
- if(canT&&td<34){torso={id:e.pointerId,x,y,ox:P[2].x-x,oy:P[2].y-y};cv.setPointerCapture(e.pointerId)}
-});
-cv.addEventListener('pointermove',e=>{const[x,y]=toWorld(e);for(const l of L)if(l.drag===e.pointerId){l.tx=x;l.ty=y}if(torso&&torso.id===e.pointerId){torso.x=x;torso.y=y}});
-function up(e){for(const l of L)if(l.drag===e.pointerId){l.drag=null;const p=P[l.e],m=P[l.m];p.px=p.x;p.py=p.y;m.px=m.x;m.py=m.y;if(state!=='climb')continue;const h=findHold(l);if(h){pin(l,h);buzz(10);if(!l.hand){const o=L.find(f=>!f.hand&&f!==l&&f.hold);auto={x:o?(h.x*2+o.ax)/3:h.x,y:h.y-68,t:1}}for(let k=0;k<5;k++)fx.push({x:h.x,y:h.y,t:0,dx:(Math.random()-.5)*30,dy:-Math.random()*25})}}
- if(torso&&torso.id===e.pointerId){const vx=torso.vx||0,vy=torso.vy||0;if(Math.hypot(vx,vy)>4)for(const j of[1,2,3,5,7,9]){P[j].px-=vx*1.1;P[j].py-=vy*1.1}torso=null;relax()}}
-function relax(){for(const l of L)if(l.hold)l.tl=clamp(Math.hypot(P[l.r].x-l.ax,P[l.r].y-l.ay)+(l.hand?SLK:0),l.lo,l.hi)}
-cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
-let tt;function toast(a,b){const t=$('toast');t.textContent=a;if(b){const s=document.createElement('div');s.style.cssText='font-size:15px;font-weight:500;opacity:.85';s.textContent=b;t.append(s)}t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1300)}
-
-// ---------- view ----------
-let cssW,cssH,dpr,scale=1,offX=0,offY=0;
-function resize(){cssW=innerWidth;cssH=innerHeight;dpr=Math.min(devicePixelRatio||1,2.5);cv.width=cssW*dpr;cv.height=cssH*dpr;
- const topY=Math.min(...holds.map(h=>h.y),-300)-55,hudH=86,span=40-topY;
- scale=Math.min(cssW/VW,(cssH-hudH-8)/span);offX=(cssW-VW*scale)/2;offY=cssH-8-40*scale}
-addEventListener('resize',resize);
-const sx=x=>offX+(x-VX)*scale,sy=y=>offY+y*scale;
-
-function drawWall(){
- ctx.fillStyle='#1d1712';ctx.fillRect(0,0,cssW,cssH);
- const PH=200;for(let i=-1;sy(-i*PH)>-10;i++){const y0=-(i+1)*PH,v=((i*9301+49297)%233280)/233280;
-  ctx.fillStyle=`hsl(${32+v*6},${44+v*10}%,${66+(i%2?4:0)-v*5}%)`;ctx.fillRect(sx(0),sy(y0),W*scale,PH*scale+1);
-  ctx.fillStyle='#0000000d';for(let g=0;g<5;g++)ctx.fillRect(sx(0),sy(y0+15+g*40+v*15),W*scale,2*scale);
-  ctx.strokeStyle='#5a3d2155';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(sx(0),sy(y0));ctx.lineTo(sx(W),sy(y0));ctx.moveTo(sx(200),sy(y0));ctx.lineTo(sx(200),sy(y0+PH));ctx.stroke()}
- ctx.fillStyle='#3b281850';const r=Math.max(1,1.5*scale);for(let y=-25;sy(y)>-5;y-=25)for(let x=12.5;x<W;x+=25){ctx.beginPath();ctx.arc(sx(x),sy(y),r,0,7);ctx.fill()}
- ctx.fillStyle='#2453a6';ctx.fillRect(sx(0),sy(0),W*scale,cssH);ctx.fillStyle='#1b3f80';for(let x=0;x<=W;x+=100)ctx.fillRect(sx(x)-scale,sy(0),2*scale,cssH);ctx.fillStyle='#3a6fd0';ctx.fillRect(sx(0),sy(0),W*scale,6*scale);
- ctx.fillStyle='#000';ctx.fillRect(0,0,offX,cssH);ctx.fillRect(sx(VX+VW),0,offX+2,cssH);
-}
-function holdShape(h,s,ox,oy){ctx.beginPath();const t=h.t;
- if(t==='C')ctx.roundRect(-12*s+ox,-4*s+oy,24*s,8*s,4*s);else if(t==='P')ctx.roundRect(-5*s+ox,-12*s+oy,10*s,24*s,5*s);
- else if(t==='J'||t==='U')ctx.ellipse(ox,oy,14*s,11*s,0,0,7);else ctx.arc(ox,oy,h.r*s,0,7)}
-function shade(hex,k){const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;r=Math.round(r*k);g=Math.round(g*k);b=Math.round(b*k);return`rgb(${Math.min(255,r)},${Math.min(255,g)},${Math.min(255,b)})`}
-function drawHold(h,col,alpha){
- const s=scale;ctx.save();ctx.globalAlpha=alpha;ctx.translate(sx(h.x),sy(h.y));ctx.rotate(h.a-Math.PI/2);
- ctx.fillStyle='#00000040';holdShape(h,s,2.5*s,3.5*s);ctx.fill();
- ctx.fillStyle=shade(col,.62);holdShape(h,s,0,1.5*s);ctx.fill();ctx.fillStyle=col;holdShape(h,s,0,-1*s);ctx.fill();
- if(h.t!=='F'){ctx.fillStyle=shade(col,.45);ctx.beginPath();ctx.ellipse(0,h.r*.42*s,h.r*.75*s,h.r*.3*s,0,0,7);ctx.fill()}
- ctx.fillStyle='#ffffff40';ctx.beginPath();ctx.ellipse(-h.r*.3*s,-h.r*.4*s,h.r*.42*s,h.r*.22*s,0,0,7);ctx.fill();
- if(h.chalk){ctx.fillStyle=`rgba(255,255,255,${h.chalk*.5})`;holdShape(h,s,0,-1*s);ctx.fill()}
- ctx.fillStyle='#333';ctx.beginPath();ctx.arc(0,-1*s,1.6*s,0,7);ctx.fill();ctx.restore()}
-function tape(h,txt){const s=scale,x=sx(h.x),y=sy(h.y)+(h.r+9)*s;ctx.font=`900 ${10*s}px Rubik,sans-serif`;const w=ctx.measureText(txt).width+8*s;
- ctx.fillStyle='#f4f1e8';ctx.fillRect(x-w/2,y-7*s,w,13*s);ctx.fillStyle='#222';ctx.textAlign='center';ctx.fillText(txt,x,y+3.5*s);ctx.textAlign='left'}
-function line(a,b,wd,c){ctx.strokeStyle=c;ctx.lineWidth=wd*scale;ctx.beginPath();ctx.moveTo(sx(a.x),sy(a.y));ctx.lineTo(sx(b.x),sy(b.y));ctx.stroke()}
-function ring(p,ratio){const v=clamp(ratio,0,1);ctx.strokeStyle=`hsl(${(1-v)*120},90%,55%)`;ctx.lineWidth=3.5*scale;ctx.beginPath();ctx.arc(sx(p.x),sy(p.y),10*scale,-Math.PI/2,-Math.PI/2+Math.max(.15,v)*Math.PI*2);ctx.stroke()}
-function drawClimber(t){
- const c=P[1],p=P[2],hd=P[0],dx=p.x-c.x,dy=p.y-c.y,d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d;
- const sh=k=>({x:c.x+nx*10*k,y:c.y+ny*10*k}),hp=k=>({x:p.x+nx*7*k,y:p.y+ny*7*k});
- ctx.lineCap='round';ctx.lineJoin='round';const pump=stamina<40?(40-stamina)/40:0;
- for(const l of L){const root=l.hand?sh(l.s):hp(l.s),m=P[l.m],e=P[l.e];
-  if(l.hand){line(root,m,9,'#ff7a3d');line(m,e,7.5,`rgb(240,${195-pump*80|0},${154-pump*80|0})`)}else{line(root,m,12,'#2b3a55');line(m,e,10,'#2b3a55')}}
- line(c,p,20,'#ff7a3d');line(sh(-1),sh(1),10,'#ff7a3d');line(hp(-1),hp(1),12,'#2b3a55');
- line({x:p.x-nx*8-dx/d*3,y:p.y-ny*8-dy/d*3},{x:p.x+nx*8-dx/d*3,y:p.y+ny*8-dy/d*3},3.5,'#ffd23f');
- for(const l of L){const e=P[l.e],m=P[l.m];
-  if(l.hand){ctx.fillStyle='#f0c39a';ctx.beginPath();ctx.arc(sx(e.x),sy(e.y),5.5*scale,0,7);ctx.fill()}
-  else{const a=Math.atan2(e.y-m.y,e.x-m.x);ctx.save();ctx.translate(sx(e.x),sy(e.y));ctx.rotate(a-Math.PI/2+l.s*1.1);ctx.fillStyle='#222';ctx.beginPath();ctx.ellipse(0,0,5*scale,9*scale,0,0,7);ctx.fill();ctx.fillStyle='#e34';ctx.fillRect(-5*scale,-scale,10*scale,2*scale);ctx.restore()}}
- const hx=sx(hd.x),hy=sy(hd.y);ctx.fillStyle='#f0c39a';ctx.beginPath();ctx.arc(hx,hy,12.5*scale,0,7);ctx.fill();
- ctx.fillStyle='#3b2a1e';ctx.beginPath();ctx.arc(hx,hy,9*scale,Math.PI,0);ctx.fill();ctx.beginPath();ctx.arc(hx,hy-scale,12.5*scale,Math.PI*1.05,Math.PI*1.95);ctx.fill();
- if(state!=='climb')return;
- for(const l of L){const e=P[l.e];
-  if(l.hold)ring(e,l.ratio);
-  else if(l.drag!=null){const r=P[l.r];ctx.setLineDash([5*scale,6*scale]);ctx.strokeStyle='#ffffff70';ctx.lineWidth=2*scale;ctx.beginPath();ctx.arc(sx(r.x),sy(r.y),(l.b1+l.b2)*scale,0,7);ctx.stroke();ctx.setLineDash([]);
-   ctx.strokeStyle='#ffffffaa';ctx.lineWidth=2*scale;for(const o of holds)if(canUse(l,o)&&Math.hypot(o.x-r.x,o.y-r.y)<l.b1+l.b2+8){ctx.beginPath();ctx.arc(sx(o.x),sy(o.y),(o.r+4)*scale,0,7);ctx.stroke()}
-   const h=findHold(l);if(h){ctx.strokeStyle='#7dffb0';ctx.lineWidth=3*scale;ctx.beginPath();ctx.arc(sx(h.x),sy(h.y),(h.r+6)*scale,0,7);ctx.stroke()}}
-  else{ctx.strokeStyle=`rgba(255,255,255,${.5+.4*Math.sin(t/180)})`;ctx.lineWidth=2.5*scale;ctx.beginPath();ctx.arc(sx(e.x),sy(e.y),14*scale,0,7);ctx.stroke()}}
-}
-const BGC=['#8fa3ad','#b0a48f','#a58f9e','#8f9ea5','#9aa88a','#b39a86'];
-function draw(t){
- ctx.setTransform(dpr,0,0,dpr,0,0);drawWall();
- for(const h of bg)drawHold(h,BGC[h.hue],.45);
- const col=PROBS[cur].c;for(const h of holds)drawHold(h,col,1);
- tape(holds[0],'S');tape(holds[1],'S');tape(holds[holds.length-1],'TOP');
- drawClimber(t);
- ctx.textAlign='center';
- for(let i=fx.length-1;i>=0;i--){const f=fx[i];f.t+=1/60;if(f.t>.9){fx.splice(i,1);continue}
-  if(f.txt){ctx.globalAlpha=1-f.t;ctx.fillStyle='#fff';ctx.font=`900 ${14*scale}px Rubik,sans-serif`;ctx.fillText(f.txt,sx(f.x),sy(f.y-f.t*30))}
-  else{ctx.globalAlpha=(1-f.t)*.7;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(sx(f.x+f.dx*f.t),sy(f.y+f.dy*f.t),(2+f.t*5)*scale,0,7);ctx.fill()}}
- ctx.globalAlpha=1;ctx.textAlign='left';
- if(stamina<35&&state==='climb'){const a=(35-stamina)/35*.5,g=ctx.createRadialGradient(cssW/2,cssH/2,Math.min(cssW,cssH)*.3,cssW/2,cssH/2,Math.max(cssW,cssH)*.75);g.addColorStop(0,'#c0101000');g.addColorStop(1,`rgba(192,16,16,${a})`);ctx.fillStyle=g;ctx.fillRect(0,0,cssW,cssH)}
-}
-function hud(){const pr=PROBS[cur],pn=$('pn');pn.textContent='';const b=document.createElement('b');b.textContent=pr.g;b.style.background=pr.c;b.style.color=pr.c==='#2b2b2b'?'#fff':'#111';pn.append(b,pr.n);
- $('att').textContent=`Attempt ${attempts}`+(save[pr.n]?` · Best ${save[pr.n]===1?'flash':save[pr.n]+' tries'}`:'')}
-function bar(){const b=$('st');b.style.width=stamina+'%';b.style.background=stamina>60?'#41d17f':stamina>30?'#f2c230':'#ff4d4d'}
-
-function menu(){state='menu';$('hud').hidden=true;$('sent').hidden=true;const list=$('list');list.textContent='';
- PROBS.forEach((pr,i)=>{const b=document.createElement('button');b.className='prob';const g=document.createElement('span');g.className='g';g.textContent=pr.g;g.style.background=pr.c;if(pr.c==='#2b2b2b')g.style.color='#fff';
-  const n=document.createElement('span');n.className='n';n.textContent=pr.n;const s=document.createElement('span');s.className='s';const v=save[pr.n];s.textContent=v?(v===1?'⚡ Flashed':'✔ Sent · '+v+' tries'):'Project';
-  b.append(g,n,s);b.onclick=()=>start(i);list.append(b)});$('menu').hidden=false}
-function start(i){$('menu').hidden=true;$('sent').hidden=true;$('hud').hidden=false;load(i)}
-$('menuB').onclick=menu;$('retry').onclick=()=>{if(state==='climb'||state==='fall')place()};
-$('next').onclick=()=>start(Math.min(cur+1,PROBS.length-1));$('again').onclick=()=>start(cur);$('toMenu').onclick=menu;
-
-let acc=0,last=performance.now();
-function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;
- if(state==='climb'||state==='fall'){acc+=dt;while(acc>=DT){step();acc-=DT}}
- draw(t);bar();requestAnimationFrame(frame)}
-load(0);state='menu';menu();requestAnimationFrame(frame);
-}
-</script>
+<script src="js/config.js"></script>
+<script src="js/holds.js"></script>
+<script src="js/wall.js"></script>
+<script src="js/routes.js"></script>
+<script src="js/climber.js"></script>
+<script src="js/contact.js"></script>
+<script src="js/stamina.js"></script>
+<script src="js/game.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/render.js"></script>
+<script src="js/input.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/debug.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>

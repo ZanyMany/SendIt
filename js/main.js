@@ -1,0 +1,63 @@
+// Boot + main loop: fixed-step simulation (60 Hz, physics substeps inside), camera, render, HUD.
+(function (SI) {
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('c'), game = new SI.Game(), cam = new SI.Camera(), ren = new SI.Renderer(cv), hud = new SI.Hud(game);
+const input = new SI.Input(cv, game, cam), dbg = new SI.Debug(game, ren);
+SI.app = { game, cam, ren, hud, input, dbg }; // handy from the console / tests
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  ren.resize(w, h);
+  const hudH = $('hud').hidden ? 0 : $('hud').getBoundingClientRect().height;
+  cam.resize(w, h, Math.max(hudH - 14, 0), 0);
+}
+addEventListener('resize', resize);
+
+function start(i) {
+  game.load(i); input.reset(); resize(); cam.start(game); ren.decor(game); ren.fx.length = 0; hud.title();
+}
+hud.onStart = start;
+hud.onRetry = () => { if (game.state === 'climb' || game.state === 'fall') { game.place(); input.reset(); } };
+addEventListener('keydown', e => { if ((e.key === 'r' || e.key === 'R') && !e.repeat) hud.onRetry(); });
+
+game.on(e => {
+  const cl = game.cl;
+  switch (e.type) {
+    case 'place': hud.title(); cam.overview && (cam.t = Math.max(cam.t, SI.CFG.camera.overview + 1.2)); break;
+    case 'grab': {
+      const p = cl.p[e.limb.end]; if (e.c.h) ren.chalk(p.x, p.y, e.limb.hand ? 5 : 3);
+      hud.buzz(e.limb.hand ? 10 : 6); break;
+    }
+    case 'catch': { const p = cl.p[e.limb.end]; ren.chalk(p.x, p.y, 9); cam.kick(0, 6); hud.buzz([15, 20, 25]); ren.addFx({ x: p.x, y: p.y - 16, txt: 'caught!', col: '#7dffb0' }); break; }
+    case 'throw': cam.kick(0, -3 * e.power); break;
+    case 'slip': ren.addFx({ x: e.x, y: e.y - 14, txt: e.txt, col: '#ffb4a0' }); cam.kick(0, e.limb.hand ? 5 : 3); hud.buzz(30); break;
+    case 'fall': input.reset(); cam.kick(0, 10); hud.toast('Off!', 'Attempt ' + (game.attempts + 1) + ' coming up'); hud.buzz([40, 30, 40]); break;
+    case 'sent': input.reset(); hud.sent(); break;
+  }
+});
+
+let acc = 0, last = performance.now();
+const DT = SI.CFG.world.dt;
+function frame(t) {
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  if (game.state === 'climb' || game.state === 'fall') {
+    acc += dt; let n = 0;
+    while (acc >= DT && n < 4) { game.tick(); acc -= DT; n++; }
+    if (n === 4) acc = 0; // slow device: drop time rather than spiral
+  }
+  if (game.wall) {
+    input.updFocus();
+    cam.update(dt, game, input.focus);
+    ren.frame(game, cam, input, t);
+    dbg.draw();
+    hud.update();
+  }
+  requestAnimationFrame(frame);
+}
+
+start(0); hud.menu();
+const m = /[?&]p=(\d+)/.exec(location.search); if (m) hud.start(+m[1]);
+resize();
+requestAnimationFrame(frame);
+})(globalThis.SI = globalThis.SI || {});
