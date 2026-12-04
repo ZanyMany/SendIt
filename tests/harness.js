@@ -43,8 +43,9 @@ class Bot {
     const lo = l.hand ? l.lo + 12 : l.hi * 0.5, hi = l.hand ? l.hi * 0.94 : l.hi * 0.88;
     const ideal = clamp(d, lo, hi);
     let want = { x: T.x + dx / d * ideal, y: T.y + dy / d * ideal };
-    if (!l.hand && T.y < r.y + 25) want = { x: T.x + l.s * 6, y: T.y - l.hi * 0.62 }; // high step: get the hips over it
-    const mx = want.x - r.x, my = want.y - r.y;
+    if (!l.hand && T.y < r.y + 15) want = { x: r.x + (T.x - r.x) * 0.3, y: T.y - l.hi * 0.45 }; // high step: get the hips up a bit
+    let mx = want.x - r.x, my = want.y - r.y; const ml = Math.hypot(mx, my), cap = l.hand ? 45 : 30;
+    if (ml > cap) { mx *= cap / ml; my *= cap / ml; }
     if (Math.hypot(mx, my) > 4) this.body(mx, my, 0.6, 0.25);
     return this.limb(k, target, dur);
   }
